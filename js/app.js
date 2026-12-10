@@ -703,15 +703,36 @@
       list.map(function (g) { return '<span class="gb-item">' + esc(g.label) + " · " + g.count + " 位</span>"; }).join("") +
       '<div class="gb-sub">一共 ' + totalPeople(id) + " 人吃饭</div></div></div>";
   }
+  function openWishNote(w) {
+    sheet.innerHTML = "<h3>「" + esc(w.dish) + "」的备注</h3>";
+    var row = el("div", "name-row");
+    var input = el("input", "add-input"); input.type = "text"; input.maxLength = 60; input.value = w.note || "";
+    input.placeholder = "比如：少辣、少放粉多点肉"; input.setAttribute("aria-label", "这道菜的备注");
+    row.appendChild(input); row.appendChild(voiceButton(input, "说话说备注"));
+    sheet.appendChild(row);
+    sheet.appendChild(btn("sheet-cta", "好了", function () {
+      var note = trim(input.value).slice(0, 60);
+      var data = Object.assign({}, w); delete data.id;
+      if (note) data.note = note; else delete data.note;
+      S.put(w.id, data);
+      if (note && note !== (w.note || "")) log("给点了想吃的" + w.dish + "加了备注：" + note);
+      closeSheet(); toast(note ? "备注好了：" + note : "备注去掉了");
+    }));
+    sheet.appendChild(closeBtn("返回"));
+    openSheet();
+    setTimeout(function () { input.focus(); }, 60);
+  }
   function wishChip(w, canRemove, laterBtn) {
     var pd = w.meal === "breakfast" ? null : plannedDay(w.dish);
-    var chip = el("span", "chip" + (pd ? " planned" : "") + (w.later ? " later" : "") + (laterBtn ? " has-later" : ""), '<span class="chip-name">' + esc(w.dish) + "</span>" + (w.later ? '<span class="later-tag">以后再做</span>' : w.meal === "breakfast" ? '<span class="bf-wish-tag">🌅 早饭</span>' : pd ? '<span class="planned-tag">✓ 已安排 · ' + esc(dayName(pd)) + "</span>" : craveTag(w.level)) + (w.note ? '<span class="note-tag">📝 ' + esc(w.note) + "</span>" : "") + (w.msg && !pd ? '<span class="wish-msg">' + esc(w.msg) + "</span>" : ""));
+    var chip = el("span", "chip" + (canRemove ? " mine" : "") + (pd ? " planned" : "") + (w.later ? " later" : "") + (laterBtn ? " has-later" : ""), '<span class="chip-name">' + esc(w.dish) + "</span>" + (w.later ? '<span class="later-tag">以后再做</span>' : w.meal === "breakfast" ? '<span class="bf-wish-tag">🌅 早饭</span>' : pd ? '<span class="planned-tag">✓ 已安排 · ' + esc(dayName(pd)) + "</span>" : craveTag(w.level)) + (w.note ? '<span class="note-tag">📝 ' + esc(w.note) + "</span>" : "") + (w.msg && !pd ? '<span class="wish-msg">' + esc(w.msg) + "</span>" : ""));
     if (w.meal === "breakfast") {
       chip.classList.add("dish-click"); chip.setAttribute("role", "button"); chip.setAttribute("tabindex", "0");
       chip.addEventListener("click", function () { openBfWish(w.dish); });
     } else dishClick(chip, w.dish);
     if (laterBtn) chip.appendChild(btn("later-btn", w.later ? "拿回来" : "以后再做", function (e) { e.stopPropagation(); setLater(w, !w.later); }, (w.later ? "拿回来：" : "以后再做：") + w.dish));
     if (canRemove) {
+      // 自己点的：随时能补备注、改备注
+      chip.appendChild(btn("note-btn", w.note ? "改备注" : "📝 备注", function (e) { e.stopPropagation(); openWishNote(w); }, (w.note ? "改备注：" : "加备注：") + w.dish));
       var x = btn("x", "×", function (e) {
         e.stopPropagation();
         S.del(w.id);

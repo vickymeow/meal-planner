@@ -374,3 +374,12 @@ h1, h2, h3, .ih-name, .menu-row b, .sec-title, .day-date, .ing-head h3, .sheet h
 .home-day.split b, .home-day.split small { text-align: center; }
 .hm-btn { min-height: 40px; border-radius: 10px; border: 1.5px solid #cfe3c6; background: #eef6ee; color: #2e7d5b; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; padding: 0 2px; }
 .hm-btn.off { border-color: #f0c9b6; background: #fbeee6; color: #b03a17; }
+.chip .note-btn { min-height: 34px; padding: 0 12px; margin-left: 6px; border-radius: 999px; border: 1.5px solid #e2cf9c; background: #fffaf0; font-family: inherit; font-size: 14px; font-weight: 800; color: #6b4a0a; cursor: pointer; white-space: nowrap; }
+/* 自己点的想吃：占一整行、放不下就换行，备注按钮和 × 靠右 */
+.chip.mine { display: flex; flex-wrap: wrap; align-items: center; width: 100%; gap: 6px 8px; border-radius: 22px; padding: 8px 8px 8px 14px; }
+.chip.mine .chip-name { white-space: nowrap; }
+.chip.mine .note-tag, .chip.mine .wish-msg { margin: 0; white-space: normal; }
+.chip.mine .note-btn { margin-left: auto; }
+.chip.mine .x { flex: 0 0 auto; }
+.chip.mine { position: relative; padding-right: 52px; }
+.chip.mine .x { position: absolute; top: 6px; right: 8px; }
