@@ -136,45 +136,73 @@ function nativeTries() {
   }
   return out;
 }
-async function nativePost(t: { key: string; origin: string }, path: string, body: unknown, async = false) {
+async function nativePost(t: { key: string; origin: string }, path: string, body: unknown, async = false, timeoutMs = 60000) {
   const headers: Record<string, string> = { authorization: "Bearer " + t.key, "content-type": "application/json" };
   if (async) headers["X-DashScope-Async"] = "enable";
-  const r = await fetch(t.origin + path, { method: "POST", headers, body: JSON.stringify(body) });
+  const r = await fetch(t.origin + path, { method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) })
+    .catch((e) => new Response(String((e as Error).message || e), { status: 599 }));
   const raw = await r.text();
   let j: any = null; try { j = JSON.parse(raw); } catch { /* */ }
   return { ok: r.ok, status: r.status, j, raw };
 }
-const IMG_SYNC = [env("QWEN_IMAGE_MODEL"), "qwen-image-plus", "qwen-image"].filter((x, i, a) => x && a.indexOf(x) === i);
+// Token Plan 现在带的生图模型是 wan2.7-image / qwen-image-3.0-pro（2026-11 起旧的 wan2.2、qwen-image-plus 在套餐里没有了）
+const IMG_NEW = ["wan2.7-image", "qwen-image-3.0-pro", "wan2.7-image-pro", "qwen-image-3.0", "qwen-image-2.0"];
+const IMG_SYNC = [env("QWEN_IMAGE_MODEL"), ...IMG_NEW, "qwen-image-plus", "qwen-image"].filter((x, i, a) => x && a.indexOf(x) === i);
 const IMG_ASYNC = ["wan2.2-t2i-flash", "wan2.2-t2i-plus", "wanx2.1-t2i-turbo"];
 let goodImg: { t: { key: string; origin: string }; model: string; async: boolean } | null = null;
-// 生成一张图，返回临时图片地址（24 小时内有效）
+// 可选：生图专用的按量付费 key（dashscope-intl）。不设也行，Token Plan 的 key 用 wan2.7-image 能画（2026-12-10 实测）
+const IMG_KEY = env("QWEN_IMAGE_KEY");
+function imageTries() {
+  const out: { key: string; origin: string }[] = [];
+  if (IMG_KEY) out.push({ key: IMG_KEY, origin: new URL(INTL).origin });
+  // 按量付费的 key 在前，Token Plan 在后
+  for (const t of nativeTries().sort((a, b) => Number(a.key.startsWith("sk-sp-")) - Number(b.key.startsWith("sk-sp-"))))
+    if (!out.some((x) => x.key === t.key && x.origin === t.origin)) out.push(t);
+  return out;
+}
+// 生成一张图，返回临时图片地址（24 小时内有效）。整体最多 110 秒，免得云函数被掐断、手机一直显示「在画」
 async function genImage(prompt: string): Promise<string> {
   const combos: { t: { key: string; origin: string }; model: string; async: boolean }[] = [];
   if (goodImg) combos.push(goodImg);
-  for (const t of nativeTries()) {
+  // 先试新模型（同步接口），旧模型排后面
+  for (const t of imageTries()) for (const m of IMG_SYNC.filter((x) => !["qwen-image-plus", "qwen-image"].includes(x))) combos.push({ t, model: m, async: false });
+  for (const t of imageTries()) {
     for (const m of IMG_ASYNC) combos.push({ t, model: m, async: true });
-    for (const m of IMG_SYNC) combos.push({ t, model: m, async: false });
+    for (const m of ["qwen-image-plus", "qwen-image"]) combos.push({ t, model: m, async: false });
   }
+  const deadline = Date.now() + 110000;
+  const badOrigin = new Set<string>(); // key 在这个地址不认（401/403）：这个地址别的模型也不用试了
   let last = "";
   for (const c of combos) {
+    const ok = c.t.key + "@" + c.t.origin;
+    if (badOrigin.has(ok)) continue;
+    if (Date.now() > deadline - 15000) { last = last || "timeout"; break; }
     if (!c.async) {
       const r = await nativePost(c.t, "/api/v1/services/aigc/multimodal-generation/generation", {
         model: c.model, input: { messages: [{ role: "user", content: [{ text: prompt }] }] },
-        parameters: { size: "1328*1328", watermark: false, prompt_extend: false, negative_prompt: "文字, 水印, logo, 人手, 人脸, 卡通, 插画" },
-      });
+        parameters: IMG_NEW.includes(c.model) || c.model === env("QWEN_IMAGE_MODEL")
+          ? { size: "1328*1328", n: 1, watermark: false }
+          : { size: "1328*1328", watermark: false, prompt_extend: false, negative_prompt: "文字, 水印, logo, 人手, 人脸, 卡通, 插画" },
+      }, false, Math.max(5000, Math.min(60000, deadline - Date.now())));
       const url = r.j?.output?.choices?.[0]?.message?.content?.find?.((x: any) => x.image)?.image;
       if (r.ok && url) { goodImg = c; return url; }
+      if (r.status === 401 || r.status === 403) badOrigin.add(ok);
       last = `${c.model}@${new URL(c.t.origin).host}: ${r.status} ${r.raw.slice(0, 160)}`;
+      console.error("img failed", last); continue;
     } else {
       const r = await nativePost(c.t, "/api/v1/services/aigc/text2image/image-synthesis", {
         model: c.model, input: { prompt, negative_prompt: "文字, 水印, logo, 人手, 人脸, 卡通, 插画" },
         parameters: { size: "1024*768", n: 1, watermark: false },
-      }, true);
+      }, true, 20000);
       const id = r.j?.output?.task_id;
-      if (!r.ok || !id) { last = `${c.model}@${new URL(c.t.origin).host}: ${r.status} ${r.raw.slice(0, 160)}`; console.error("img failed", last); continue; }
-      for (let i = 0; i < 40; i++) { // 最多等 60 秒
+      if (!r.ok || !id) {
+        if (r.status === 401 || r.status === 403) badOrigin.add(ok);
+        last = `${c.model}@${new URL(c.t.origin).host}: ${r.status} ${r.raw.slice(0, 160)}`; console.error("img failed", last); continue;
+      }
+      for (let i = 0; i < 40 && Date.now() < deadline; i++) { // 最多等 60 秒
         await new Promise((res) => setTimeout(res, 1500));
-        const q = await fetch(c.t.origin + "/api/v1/tasks/" + id, { headers: { authorization: "Bearer " + c.t.key } });
+        const q = await fetch(c.t.origin + "/api/v1/tasks/" + id, { headers: { authorization: "Bearer " + c.t.key }, signal: AbortSignal.timeout(15000) }).catch(() => null);
+        if (!q) continue;
         const qj: any = await q.json().catch(() => ({}));
         const st = qj?.output?.task_status;
         if (st === "SUCCEEDED") { const url = qj.output.results?.[0]?.url; if (url) { goodImg = c; return url; } break; }
@@ -255,10 +283,11 @@ const INTENT_SCHEMA = {
           date: { type: "string" },
           dish: { type: "string" },
           on: { type: "boolean" },
+          meal: { type: "string", enum: ["all", "bf", "dn"] },
           level: { type: "integer", enum: [1, 2, 3] },
           qty: { type: "string" },
         },
-        required: ["type", "date", "dish", "on", "level", "qty"],
+        required: ["type", "date", "dish", "on", "meal", "level", "qty"],
         additionalProperties: false,
       },
     },
@@ -271,7 +300,7 @@ const INTENT_SCHEMA = {
 const INTENT_RULES = `你是一个家庭做饭 App 里的语音助手。家里 4 个人：妈妈（做饭的人）、爸爸、Vicky（女儿）、小陈。
 你会收到一句中文口语（可能是语音转的字，有错别字），以及说话的人、今天往后 14 天的日期（每个日期后面写了是今天/明天/这周几/下周几）、菜谱里的菜名。
 把这句话拆成 App 能执行的动作，只用下面这几种：
-- home：说话的人某天在不在家吃饭。on=true 在家，on=false 不在家。date 必填。
+- home：说话的人某天在不在家吃饭。on=true 在家，on=false 不在家。date 必填。meal：只说早饭/早上 = bf，只说晚饭/晚上 = dn，没说或整天 = all。
 - wish：说话的人想吃某道菜（不绑定日子）。dish 必填；level 1=想吃 2=很想吃 3=超想吃，没说就 2。
 - dinner：把某道菜定进某天晚饭。只有说话的人是妈妈时才用；date 和 dish 必填。
 - breakfast：说话的人某天早饭吃什么。date 和 dish 必填。
@@ -279,7 +308,7 @@ const INTENT_RULES = `你是一个家庭做饭 App 里的语音助手。家里 4
 - bf_switch：说话的人以后吃不吃早饭。on=true 吃，on=false 不吃。
 规则：
 - date 只能用给你的日期（YYYY-MM-DD），「今天」「明天」「周三」「这周末」要换成对应日期；一句话涉及好几天就拆成好几个动作。
-- 一个礼拜从周一开始算。「下周四」「下星期四」「下礼拜四」是下一个礼拜的周四，对上日期后面写着「下周四」的那天，千万不要当成今天或这周的周四；只说「周四」是最近的那个周四（今天就是周四就是今天）。用不到的字段：date 和 dish 和 qty 填空字符串，on 填 true，level 填 2。
+- 一个礼拜从周一开始算。「下周四」「下星期四」「下礼拜四」是下一个礼拜的周四，对上日期后面写着「下周四」的那天，千万不要当成今天或这周的周四；只说「周四」是最近的那个周四（今天就是周四就是今天）。用不到的字段：date 和 dish 和 qty 填空字符串，on 填 true，meal 填 all，level 填 2。
 - 菜名尽量对上菜谱里已有的菜名（比如「鱼」「红烧肉」）；对不上就用说话人的原话里的菜名，去掉「做」「吃」「来个」这类字。
 - 家里人（不是妈妈）说「周二晚上做鱼」这种，当成 wish（想吃），不要用 dinner。
 - 听不懂或者跟吃饭无关，actions 给空数组。
@@ -351,8 +380,9 @@ Deno.serve(async (req) => {
       return json({ src, looks, bytes: bytes.length });
     } catch (e) {
       console.error("photo error", (e as Error).message);
-      await sb.rpc("mp_push", { h, items: [{ id: "photo:" + name, data: { failed: true, t: Date.now() }, by: "ai" }] });
-      return json({ error: "photo_failed" }, 502);
+      // 家里人点「AI 画一张 / 再换一张」的：失败了原来的照片留着；自动配图的才记「失败」（24 小时内不再自动试）
+      if (!body.manual) await sb.rpc("mp_push", { h, items: [{ id: "photo:" + name, data: { failed: true, t: Date.now() }, by: "ai" }] });
+      return json({ error: "photo_failed", detail: (e as Error).message.slice(0, 200) }, 502);
     }
   }
   // 读出来：返回音频地址

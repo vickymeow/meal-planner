@@ -67,10 +67,11 @@ async function sendTo(h: string, people: string[], msg: { title: string; body: s
 // 动态里这一条要告诉谁
 function routeLog(who: string, text: string): { to: string[]; tag: string } | null {
   if (who !== "mom") {
-    if (/点了想吃|在家吃饭|不在家吃饭|早饭/.test(text)) return { to: ["mom"], tag: /早饭/.test(text) ? "bf" : /在家/.test(text) ? "home" : "wish" };
+    // 在不在家现在分早饭、晚饭：「周二晚饭不在家吃」「明天早饭在家吃」也算
+    if (/点了想吃|在家吃|早饭/.test(text)) return { to: ["mom"], tag: /在家吃/.test(text) ? "home" : /早饭/.test(text) ? "bf" : "wish" };
     return null;
   }
-  if (/晚饭/.test(text)) return { to: FAMILY, tag: "dinner" };
+  if (/晚饭/.test(text) && !/在家吃/.test(text)) return { to: FAMILY, tag: "dinner" };
   return null;
 }
 
@@ -100,7 +101,7 @@ async function reminder(force = false, onlyH?: string) {
     const off = await item(h, "bfoff:" + who);
     if (off?.v) continue;
     const home = await item(h, `home:${tmr}:${who}`);
-    if (home && home.v === false) continue;
+    if (home && (typeof home.bf === "boolean" ? home.bf === false : home.v === false)) continue; // 明天早饭不在家
     const bf = await item(h, `bf:${tmr}:${who}`);
     if (bf && (bf.dish || (bf.dishes && bf.dishes.length))) continue;
     const r = await sendTo(h, [who], { title: "明天早饭还没点", body: `${NAMES[who] || ""}，明天早饭想吃什么？点一下告诉妈妈（不点就做鸡蛋三明治）`, tag: "bf-remind" });

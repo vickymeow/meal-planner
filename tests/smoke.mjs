@@ -56,7 +56,7 @@ function tzWithLocalHour(lo, hi) {
 const DAY_TZ = tzWithLocalHour(8, 11), NOON_TZ = tzWithLocalHour(13, 17), NIGHT_TZ = tzWithLocalHour(20, 22);
 const results = [];
 let lastAudio = null;
-const aiCalls = { photo: [], tts: 0, suggest: [] };
+const aiCalls = { photo: [], manualPhoto: [], tts: 0, suggest: [] };
 function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); console.log((ok ? "✓ " : "✗ ") + name + (detail ? " — " + detail : "")); }
 
 const browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] }); // 假麦克风：录音测试用
@@ -91,7 +91,7 @@ async function phone(me, tz) {
         { type: "home", date: day, dish: "", on: false, level: 2, qty: "" },
         { type: "wish", date: "", dish: "卤牛肉", on: true, level: 3, qty: "" } ] }) });
     }
-    if (b.task === "photo") { aiCalls.photo.push(b.name); return r.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: "photo_failed" }) }); }
+    if (b.task === "photo") { (b.manual ? aiCalls.manualPhoto : aiCalls.photo).push(b.name); return r.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: "photo_failed" }) }); }
     if (b.task === "tts") { aiCalls.tts++; return r.fulfill({ contentType: "application/json", body: JSON.stringify({ url: "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=" }) }); }
     if (b.task === "transcribe") {
       const wav = Buffer.from(b.audio || "", "base64");
@@ -185,9 +185,12 @@ await C.locator("#fam-breakfast .d-row").nth(2).locator("button").click();
 await C.locator(".sheet .pick-card", { hasText: "豆浆" }).click();
 await C.locator(".sheet .pick-card", { hasText: "烧卖" }).click();
 check("一次能选好几样", (await C.locator(".sheet .pick-card.picked").count()) === 2 && /豆浆、烧卖/.test(await C.locator(".sheet .sheet-cta").first().innerText()));
+await C.locator(".sheet .note-toggle").click();
+await C.fill(".sheet .note-field input", "豆浆不要太甜");
 await C.locator(".sheet .sheet-cta").first().click();
 await C.waitForTimeout(120);
 check("我的早饭里写着两样", /豆浆、烧卖/.test(await C.locator("#fam-breakfast .d-row").nth(2).innerText()));
+check("早饭备注显示在自己那一行", /豆浆不要太甜/.test(await C.locator("#fam-breakfast .d-row").nth(2).innerText()));
 check("有「本周菜单」页签", /本周菜单/.test(await C.locator("#dtab-menu").innerText()));
 check("家里人版没有 1 2 3 编号", !/[0-9] · /.test(await C.locator("#family-main").innerText()));
 check("家里人版样式和妈妈版统一：页签在最上面、日期下面有节气暖心话", await C.evaluate(() => { const sc = document.querySelector("#view-family .screen-scroll"); return sc.firstElementChild.classList.contains("switch") && !!document.querySelector("#fam-meta .dm-warm"); }));
@@ -199,10 +202,18 @@ check("本周菜单：晚饭在上，早饭只显示自己的，别人的折起�
 await C.screenshot({ path: `${SHOTS}/02b-family-today.png` });
 await C.click("#dtab-order");
 check("底部有「买菜」", await C.locator("#nav-buy").isVisible());
-// 小陈明天不在家
-await C.locator("#fam-home .home-day").nth(1).click();
+// 小陈明天不在家（早饭、晚饭两个按钮都点）
+check("在不在家：每天早饭、晚饭分开两个按钮", (await C.locator("#fam-home .home-day").nth(1).locator(".hm-btn").count()) === 2);
+await C.locator("#fam-home .home-day").nth(1).locator(".hm-btn").nth(0).click();
 await C.waitForTimeout(150);
-check("点一下就改成明天不在家", /不在家/.test(await C.locator("#fam-home .home-day").nth(1).innerText()));
+await C.locator("#fam-home .home-day").nth(1).locator(".hm-btn").nth(1).click();
+await C.waitForTimeout(150);
+check("点一下就改成明天不在家", /明天不在家/.test(await C.locator("#fam-home .home-sum").innerText()) && (await C.locator("#fam-home .home-day").nth(1).locator(".hm-btn.off").count()) === 2);
+// 大后天只是早饭不在家：晚饭照样在家
+await C.locator("#fam-home .home-day").nth(5).locator(".hm-btn").nth(0).click();
+await C.waitForTimeout(150);
+check("只点早饭：写「…早饭不在家」，晚饭还在家", /早饭不在家/.test(await C.locator("#fam-home .home-sum").innerText()) && (await C.locator("#fam-home .home-day").nth(5).locator(".hm-btn.off").count()) === 1);
+await C.locator("#fam-home").scrollIntoViewIfNeeded(); await C.screenshot({ path: `${SHOTS}/02c-home-split.png` });
 // 早饭总开关：关掉就不用点
 await C.locator("#fam-bf-switch .switch-btn").click();
 await C.waitForTimeout(150);
@@ -213,9 +224,14 @@ await C.waitForTimeout(150);
 await C.click("#fam-order-btn");
 await C.locator(".sheet .pick-card", { hasText: "红烧肉" }).click();
 await C.waitForTimeout(120);
+check("备注平时收着，只有一个「加个备注」", (await C.locator(".sheet .note-field input").isVisible()) === false && /加个备注/.test(await C.locator(".sheet .note-toggle").innerText()));
+await C.locator(".sheet .note-toggle").click();
+await C.fill(".sheet .note-field input", "少放糖");
+await C.screenshot({ path: `${SHOTS}/02d-wish-note.png` });
 await C.locator(".sheet .crave-btn.lv3").click();
 await C.waitForTimeout(150);
 check("想吃带程度标签", /超想吃/.test(await C.locator("#fam-wishes").innerText()));
+check("想吃带备注", /少放糖/.test(await C.locator("#fam-wishes").innerText()));
 // 加客人：默认折叠，展开默认选周六
 check("加客人默认折叠", !(await C.locator("#guest-body").isVisible()));
 await C.click("#guest-fold-btn");
@@ -230,6 +246,11 @@ await M.locator("#day-strip .day-chip").nth(1).click(); // 明天
 const people = await M.locator("#people").innerText();
 check("同步：妈妈看到小陈明天不在家", /小陈不在家/.test(people), people.replace(/\n/g, " "));
 check("同步：妈妈看到小陈超想吃红烧肉", /红烧肉/.test(await M.locator("#wishes").innerText()));
+check("同步：妈妈看到想吃的备注", /少放糖/.test(await M.locator("#wishes").innerText()));
+await M.locator("#day-strip .day-chip").nth(5).click(); // 第 6 天：小陈早饭不在家、晚饭在家
+const p2 = await M.locator("#people").innerText(), b2 = await M.locator("#breakfast").innerText();
+check("同步：第 6 天小陈晚饭在家，早饭那条没有小陈", !/小陈不在家/.test(p2) && !/小陈/.test(b2), p2.replace(/\n/g, " ") + " | " + b2.replace(/\n/g, " "));
+await M.locator("#day-strip .day-chip").nth(1).click();
 check("同步：家里动态有小陈的记录", /小陈/.test(await M.locator("#view-today .history-box").innerText()));
 
 // 2. 定计划能定整周（今天 + 其他天）
@@ -273,6 +294,7 @@ await M.click("#read-btn"); await M.waitForTimeout(100);
 await syncBoth(M, C);
 await M.locator("#cook-strip .day-chip").nth(2).click(); await M.waitForTimeout(150);
 const tmrMorning = await M.locator("#morning").innerText();
+check("照着做：早饭备注妈妈看得到", /豆浆不要太甜/.test(tmrMorning), tmrMorning.replace(/\n/g, " ").slice(0, 160));
 check("照着做：点了两样早饭，两样都列出来、写谁要吃", /豆浆/.test(tmrMorning) && /烧卖/.test(tmrMorning) && /小陈要吃/.test(tmrMorning), tmrMorning.replace(/\n/g, " ").slice(0, 120));
 await M.locator("#cook-strip .day-chip").nth(0).click(); await M.waitForTimeout(150);
 check("照着做能看一整周（7 天），默认今天", (await M.locator("#cook-strip .day-chip").count()) === 7 && /今天/.test(await M.locator("#cook-strip .day-chip.on").innerText()));
@@ -633,6 +655,15 @@ await C.screenshot({ path: `${SHOTS}/09-menu-family.png` });
 
 check("没照片的菜自动请 AI 画，有自带照片的不画", aiCalls.photo.length > 0 && !aiCalls.photo.includes("红烧肉") && aiCalls.photo.includes("小酥肉"), aiCalls.photo.slice(0, 6).join("、"));
 check("同一道菜不重复请 AI 画", new Set(aiCalls.photo).size === aiCalls.photo.length, aiCalls.photo.length + " 次");
+// 有自带照片的菜也能点「AI 画一张」；画失败了原来的照片留着
+await C.locator("#menu-list .menu-row", { hasText: "红烧肉" }).first().click();
+await C.waitForTimeout(150);
+check("做法页有「AI 画一张」（有照片的菜也有）", /AI 画一张/.test(await C.locator(".sheet .rec-acts").innerText()));
+await C.locator(".sheet .mini-btn", { hasText: "AI 画一张" }).click();
+await C.waitForTimeout(600);
+check("点了马上请 AI 画（带 manual），失败了说原来的照片留着", aiCalls.manualPhoto.includes("红烧肉") && /原来的照片先留着/.test(await C.locator("#toast").innerText()), await C.locator("#toast").innerText());
+await C.screenshot({ path: `${SHOTS}/09b-recipe-ai-photo.png` });
+await C.evaluate(() => { document.querySelector("#sheet-wrap")?.classList.remove("open"); });
 // 晚上 7 点以后：照着做、本周菜单都从明天开始
 const night = await phone("mom", NIGHT_TZ);
 await night.page.click("#tab-cook");

@@ -361,3 +361,16 @@ h1, h2, h3, .ih-name, .menu-row b, .sec-title, .day-date, .ing-head h3, .sheet h
 .voice-fab { background: radial-gradient(circle at 32% 28%, var(--yellow-hi), var(--yellow) 65%) !important; color: var(--ink-strong) !important; box-shadow: 0 14px 28px var(--yellow-glow), 0 3px 8px rgba(0,0,0,.12) !important; }
 .voice-fab::after { border-color: var(--yellow-glow) !important; }
 .switch button.on small { color: rgba(29,23,18,.7) !important; }
+
+/* 备注（少辣、少放粉多点肉…）：平时收着，写了才显示一个小标签 */
+.note-tag { display: inline-block; margin-left: 6px; font-size: 13px; font-weight: 800; color: #7a4a12; background: #fff3d1; border: 1px solid #f2dc9c; border-radius: 999px; padding: 1px 9px; vertical-align: 1px; white-space: normal; }
+.m-dish .note-tag, .dish-from .note-tag { margin: 4px 0 0; }
+.m-dish > .note-tag { display: block; width: fit-content; margin: 2px auto 8px; font-size: 15px; }
+.note-field { margin: 4px 0 10px; }
+.note-toggle { background: none; border: 0; padding: 8px 2px; font: inherit; font-size: 16px; font-weight: 700; color: #8a6a2a; cursor: pointer; min-height: 44px; }
+.note-field .name-row { margin-top: 4px; }
+/* 在不在家：每天两个小按钮，早 / 晚 */
+.home-day.split { display: flex; flex-direction: column; align-items: stretch; gap: 4px; cursor: default; padding: 6px 4px; }
+.home-day.split b, .home-day.split small { text-align: center; }
+.hm-btn { min-height: 40px; border-radius: 10px; border: 1.5px solid #cfe3c6; background: #eef6ee; color: #2e7d5b; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; padding: 0 2px; }
+.hm-btn.off { border-color: #f0c9b6; background: #fbeee6; color: #b03a17; }
