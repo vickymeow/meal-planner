@@ -232,6 +232,13 @@ await C.locator(".sheet .crave-btn.lv3").click();
 await C.waitForTimeout(150);
 check("想吃带程度标签", /超想吃/.test(await C.locator("#fam-wishes").innerText()));
 check("想吃带备注", /少放糖/.test(await C.locator("#fam-wishes").innerText()));
+// 已经点了的菜：回头改备注
+await C.locator("#fam-wishes .chip .note-btn").first().click();
+await C.fill(".sheet .add-input", "少放糖多点肉");
+await C.locator(".sheet .sheet-cta").click();
+await C.waitForTimeout(150);
+check("已经点的菜能回头改备注", /少放糖多点肉/.test(await C.locator("#fam-wishes").innerText()));
+await C.locator("#fam-wishes").scrollIntoViewIfNeeded(); await C.screenshot({ path: `${SHOTS}/02e-wish-note-edit.png` });
 // 加客人：默认折叠，展开默认选周六
 check("加客人默认折叠", !(await C.locator("#guest-body").isVisible()));
 await C.click("#guest-fold-btn");
