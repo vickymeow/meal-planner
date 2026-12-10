@@ -145,10 +145,12 @@ async function nativePost(t: { key: string; origin: string }, path: string, body
   let j: any = null; try { j = JSON.parse(raw); } catch { /* */ }
   return { ok: r.ok, status: r.status, j, raw };
 }
-const IMG_SYNC = [env("QWEN_IMAGE_MODEL"), "qwen-image-plus", "qwen-image"].filter((x, i, a) => x && a.indexOf(x) === i);
+// Token Plan 现在带的生图模型是 wan2.7-image / qwen-image-3.0-pro（2026-11 起旧的 wan2.2、qwen-image-plus 在套餐里没有了）
+const IMG_NEW = ["wan2.7-image", "qwen-image-3.0-pro", "wan2.7-image-pro", "qwen-image-3.0", "qwen-image-2.0"];
+const IMG_SYNC = [env("QWEN_IMAGE_MODEL"), ...IMG_NEW, "qwen-image-plus", "qwen-image"].filter((x, i, a) => x && a.indexOf(x) === i);
 const IMG_ASYNC = ["wan2.2-t2i-flash", "wan2.2-t2i-plus", "wanx2.1-t2i-turbo"];
 let goodImg: { t: { key: string; origin: string }; model: string; async: boolean } | null = null;
-// 生图专用的 key（按量付费，dashscope-intl）：Token Plan 包月不含生图模型（2026-11 起返回 Model not exist / Invalid API-key）
+// 可选：生图专用的按量付费 key（dashscope-intl）。不设也行，Token Plan 的 key 用 wan2.7-image 能画（2026-12-10 实测）
 const IMG_KEY = env("QWEN_IMAGE_KEY");
 function imageTries() {
   const out: { key: string; origin: string }[] = [];
@@ -162,9 +164,11 @@ function imageTries() {
 async function genImage(prompt: string): Promise<string> {
   const combos: { t: { key: string; origin: string }; model: string; async: boolean }[] = [];
   if (goodImg) combos.push(goodImg);
+  // 先试新模型（同步接口），旧模型排后面
+  for (const t of imageTries()) for (const m of IMG_SYNC.filter((x) => !["qwen-image-plus", "qwen-image"].includes(x))) combos.push({ t, model: m, async: false });
   for (const t of imageTries()) {
     for (const m of IMG_ASYNC) combos.push({ t, model: m, async: true });
-    for (const m of IMG_SYNC) combos.push({ t, model: m, async: false });
+    for (const m of ["qwen-image-plus", "qwen-image"]) combos.push({ t, model: m, async: false });
   }
   const deadline = Date.now() + 110000;
   const badOrigin = new Set<string>(); // key 在这个地址不认（401/403）：这个地址别的模型也不用试了
@@ -176,12 +180,15 @@ async function genImage(prompt: string): Promise<string> {
     if (!c.async) {
       const r = await nativePost(c.t, "/api/v1/services/aigc/multimodal-generation/generation", {
         model: c.model, input: { messages: [{ role: "user", content: [{ text: prompt }] }] },
-        parameters: { size: "1328*1328", watermark: false, prompt_extend: false, negative_prompt: "文字, 水印, logo, 人手, 人脸, 卡通, 插画" },
+        parameters: IMG_NEW.includes(c.model) || c.model === env("QWEN_IMAGE_MODEL")
+          ? { size: "1328*1328", n: 1, watermark: false }
+          : { size: "1328*1328", watermark: false, prompt_extend: false, negative_prompt: "文字, 水印, logo, 人手, 人脸, 卡通, 插画" },
       }, false, Math.max(5000, Math.min(60000, deadline - Date.now())));
       const url = r.j?.output?.choices?.[0]?.message?.content?.find?.((x: any) => x.image)?.image;
       if (r.ok && url) { goodImg = c; return url; }
       if (r.status === 401 || r.status === 403) badOrigin.add(ok);
       last = `${c.model}@${new URL(c.t.origin).host}: ${r.status} ${r.raw.slice(0, 160)}`;
+      console.error("img failed", last); continue;
     } else {
       const r = await nativePost(c.t, "/api/v1/services/aigc/text2image/image-synthesis", {
         model: c.model, input: { prompt, negative_prompt: "文字, 水印, logo, 人手, 人脸, 卡通, 插画" },
