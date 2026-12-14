@@ -1821,7 +1821,7 @@
     return fetch(CFG.supabaseUrl + "/functions/v1/mp-import", {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: CFG.supabaseKey },
-      body: JSON.stringify({ h: S.household(), url: text }),
+      body: JSON.stringify({ h: S.household(), url: text, me: ui.me }),
       signal: ctl ? ctl.signal : undefined
     }).then(function (r) {
       clearTimeout(timer);
@@ -1858,8 +1858,18 @@
       linkJob = { state: "reading", text: t, t: Date.now() };
       renderLinkReading();
       importLink(t).then(function (r) {
+        var showing = sheetIsOpen() && sheet.querySelector(".link-reading");
+        if (r.saved) {
+          // 后台已经加进菜谱了：拉一下，直接打开这道菜
+          linkJob = null;
+          ui.menuTab = r.meal === "breakfast" ? "breakfast" : "dinner";
+          toast("加好了：" + r.name);
+          var go = function () { renderAll(); if (showing && sheetIsOpen() && sheet.querySelector(".link-reading")) openRecipe(r.name); };
+          Promise.resolve(S.syncNow && S.syncNow()).then(go, go);
+          return;
+        }
         linkJob = { state: "done", r: r, text: t };
-        if (sheetIsOpen() && sheet.querySelector(".link-reading")) renderLinkResult(r);
+        if (showing) renderLinkResult(r);
         else toast("小红书那条读好了：" + r.name + "，点「贴小红书链接加菜」看");
       }).catch(function (e) {
         linkJob = { state: "error", msg: linkErrText(e), text: t };
@@ -1873,7 +1883,7 @@
   }
   function renderLinkReading() {
     sheet.innerHTML = "<h3>🔗 正在看这条笔记…</h3>" +
-      '<p class="sheet-sub link-reading">视频要看完才写得出做法，大概半分钟到一分钟。可以先关掉，读好了会提醒。</p>' +
+      '<p class="sheet-sub link-reading">视频要看完才写得出做法，大概一分钟。读好了会自己加进菜谱，可以先关掉、去干别的。</p>' +
       '<div class="read-panel" style="text-align:center;font-size:40px">📕 👀</div>';
     sheet.appendChild(closeBtn("先关掉"));
   }

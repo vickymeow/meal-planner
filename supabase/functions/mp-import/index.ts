@@ -5,7 +5,9 @@
 //   3. 整理成一道菜：菜名、早饭还是晚饭、配料（带份量）、做法；不是菜谱就说读不到，不瞎编
 //   4. 封面存进 mp-photos，当这道菜的照片
 // 只接受带正确家庭密钥（h）的请求。部署：verify_jwt 关掉（密钥自己验）。
-// 调试：带 debug: true 会把抓到的原始信息一起返回（不含 key）。
+// 读好了直接写进家里的同步库（菜谱里加这道菜 + 照片 + 一条记录），手机中途切走、关掉 App 也不会丢。
+// 菜谱里已经有同名的菜：不动原来的，返回 same: true，让家里人自己决定要不要换成这条的做法。
+// 调试：带 debug: true 会把抓到的原始信息一起返回（不含 key），而且不写进同步库。
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const CORS = {
@@ -176,7 +178,7 @@ async function fetchNote(url: string) {
 const RECIPE = `你是家里做饭的助手。下面是一条小红书笔记（可能是视频，也可能是图文）。请把它整理成一道家常菜的菜谱。
 要求：
 - 只根据这条笔记里看得到、听得到、写着的内容整理；看不出来的份量可以按常见家常做法补，但别编新的步骤和食材。
-- name：菜名，简短，像家里人叫的那样（4～8 个字），不要带表情、博主名、「教程」「做法」这类词。
+- name：菜名，简短，像家里人叫的那样（4～8 个字），就是这道菜本身的名字；不要带表情、博主名或「某氏」「某某同款」「爆款」「教程」「做法」这类词。
 - meal：早饭写 breakfast，其余写 dinner。
 - cat：主料大类，只能是 fish / meat / egg / tofu / veg / staple 之一。
 - ings：配料，一行一样，带份量，比如「排骨 500克」「生抽 2勺」。
@@ -293,8 +295,28 @@ Deno.serve(async (req) => {
     } catch (e) { errs.push("cover: " + (e as Error).message.slice(0, 120)); }
   }
 
+  // 写进家里的同步库
+  let saved = false, same = false;
+  const who = String(body.me || "").slice(0, 20) || "ai";
+  if (!body.debug && !body.noSave) {
+    try {
+      const { data: ex } = await sb.from("mp_items").select("id").eq("household", h).eq("id", "dish:" + out.name).eq("deleted", false).maybeSingle();
+      if (ex) same = true;
+      else {
+        const now = Date.now();
+        const dish: Record<string, unknown> = { name: out.name, meal: out.meal, cat: out.cat || "meat", ings: out.ings, steps: out.steps, order: -Math.round(now / 1000), link: url };
+        if (out.prep) dish.prep = out.prep;
+        const items: unknown[] = [{ id: "dish:" + out.name, data: dish, by: who }];
+        if (photo) items.push({ id: "photo:" + out.name, data: { src: photo, from: "xhs", t: now }, by: who });
+        items.push({ id: "log:" + now + "-xhs" + Math.random().toString(36).slice(2, 6), data: { t: now, who, text: "菜谱里加了新菜：" + out.name + "（小红书）" }, by: who });
+        const r = await sb.rpc("mp_push", { h, items });
+        if (r.error) errs.push("save: " + r.error.message); else saved = true;
+      }
+    } catch (e) { errs.push("save: " + (e as Error).message.slice(0, 120)); }
+  }
+
   return json({
-    ...out, link: url, via, model, photo,
+    ...out, link: url, via, model, photo, saved, same,
     ...(body.debug ? { note: { ...n }, errs } : {}),
   });
 });
