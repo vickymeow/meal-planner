@@ -26,8 +26,8 @@
       <section class="view" id="view-today" aria-label="今天" hidden>
         <div class="screen-scroll">
           <div class="switch" id="mode-switch" role="tablist" aria-label="定计划还是照着做">
-            <button id="tab-plan" class="on" type="button" role="tab">📋 定计划<small>晚上定这一周</small></button>
-            <button id="tab-cook" type="button" role="tab">🍳 照着做<small>做饭时看，看一周</small></button>
+            <button id="tab-plan" class="on" type="button" role="tab">📋 定计划</button>
+            <button id="tab-cook" type="button" role="tab">🍳 照着做</button>
           </div>
 
           <div class="notify-banner" hidden></div>
@@ -39,21 +39,23 @@
 
             <div class="sec card-sec acc-orange" id="tonight-check" hidden></div>
 
-            <div class="sec card-sec acc-red">
-              <h2 class="sec-title"><span class="sec-ic" aria-hidden="true">😋</span>大家最近想吃 <span class="hint">家里人点的</span></h2>
+            <div class="sec lite-sec" id="wishes-sec">
+              <h2 class="lite-title">大家想吃</h2>
               <div id="wishes"></div>
             </div>
 
-            <div class="sec card-sec acc-green">
-              <h2 class="sec-title"><span class="sec-ic" aria-hidden="true">🍽</span>这一天吃什么 <span class="hint">先点哪天</span></h2>
-              <div class="day-strip" id="day-strip" role="tablist" aria-label="选日子"></div>
+            <div class="sec lite-sec">
+              <h2 class="lite-title">哪天吃什么</h2>
+              <div class="day-strip compact-strip" id="day-strip" role="tablist" aria-label="选日子"></div>
               <div class="sel-day" id="sel-day" hidden></div>
-              <div class="home-sec">
-                <div id="people"></div>
-                <div id="guests-mom" hidden></div>
+              <div class="plan-box">
+                <div class="home-sec">
+                  <div id="people"></div>
+                  <div id="guests-mom" hidden></div>
+                </div>
+                <div class="bf-strip" id="breakfast"></div>
+                <div id="dinner-plan"></div>
               </div>
-              <div class="bf-strip" id="breakfast"></div>
-              <div id="dinner-plan" style="margin-top:14px"></div>
             </div>
           </div>
 
@@ -70,11 +72,10 @@
             <div class="today-line" id="today-line"></div>
           </div>
 
-          <div class="sec activity-sec card-sec acc-orange">
-            <h2 class="sec-title"><span class="sec-ic" aria-hidden="true">💬</span>家里动态</h2>
-            <div class="activity-card"><div class="history-box"></div></div>
+          <div class="sec lite-sec activity-lite">
+            <div class="lite-head"><h2 class="lite-title">家里动态</h2><button type="button" class="lite-more act-more">全部</button></div>
+            <div class="history-box" data-limit="5"></div>
           </div>
-          <div class="sec page-fb" data-fb-slot></div>
         </div>
       </section>
 
@@ -92,26 +93,40 @@
 
           <div class="notify-banner" hidden></div>
           <div id="family-main">
-            <div class="sec card-sec acc-green">
-              <h2 class="sec-title"><span class="sec-ic" aria-hidden="true">🏠</span>这几天在家吃饭吗</h2>
-              <div id="fam-home"></div>
-            </div>
-            <div class="sec card-sec acc-gold">
-              <h2 class="sec-title"><span class="sec-ic" aria-hidden="true">🌅</span>我的早饭</h2>
-              <div id="fam-bf-switch"></div>
-              <button type="button" class="fold-btn" id="fam-bf-toggle" aria-expanded="false" aria-controls="fam-bf-body"></button>
-              <div id="fam-bf-body" hidden>
-                <div id="fam-breakfast"></div>
+            <div class="sum-card">
+              <div class="sum-item">
+                <button type="button" class="sum-row" id="sum-home-btn" aria-expanded="false" aria-controls="sum-home-body">
+                  <span class="sum-ic ic-home" aria-hidden="true">🏠</span>
+                  <span class="sum-main"><span class="sum-name">在家吃饭</span></span>
+                  <span class="sum-val" id="sum-home-val"></span>
+                  <span class="sum-chev" aria-hidden="true">›</span>
+                </button>
+                <div class="sum-body" id="sum-home-body" hidden><div id="fam-home"></div></div>
+              </div>
+              <div class="sum-item">
+                <button type="button" class="sum-row" id="fam-bf-toggle" aria-expanded="false" aria-controls="fam-bf-body">
+                  <span class="sum-ic ic-bf" aria-hidden="true">🌅</span>
+                  <span class="sum-main"><span class="sum-name">早饭</span><small class="sum-sub" id="sum-bf-sub"></small></span>
+                  <span class="sum-tag" id="sum-bf-tag" hidden></span>
+                  <span class="sum-chev" aria-hidden="true">›</span>
+                </button>
+                <div class="sum-body" id="fam-bf-body" hidden>
+                  <div id="fam-bf-switch"></div>
+                  <div id="fam-breakfast"></div>
+                </div>
+              </div>
+              <div class="sum-item">
+                <div class="sum-row static">
+                  <span class="sum-ic ic-dn" aria-hidden="true">🍽</span>
+                  <span class="sum-main"><span class="sum-name">晚饭想吃</span><small class="sum-sub" id="sum-dn-sub"></small></span>
+                  <button class="sum-cta" id="fam-order-btn" type="button">点一个</button>
+                </div>
+                <div class="sum-body" id="fam-wishes"></div>
               </div>
             </div>
-            <div class="sec card-sec acc-red">
-              <h2 class="sec-title"><span class="sec-ic" aria-hidden="true">😋</span>晚饭我想吃什么</h2>
-              <button class="order-big primary" id="fam-order-btn" type="button">🍽 晚饭我想吃这个</button>
-              <div id="fam-wishes" style="margin-top:12px"></div>
-            </div>
-            <div class="sec card-sec acc-blue">
-              <h2 class="sec-title"><span class="sec-ic" aria-hidden="true">🎉</span>有客人来 <span class="guest-summary" id="guest-summary" hidden></span></h2>
-              <button class="fold-btn" id="guest-fold-btn" type="button" aria-expanded="false" aria-controls="guest-body"></button>
+            <div class="guest-lite">
+              <button class="guest-link" id="guest-fold-btn" type="button" aria-expanded="false" aria-controls="guest-body">＋ 有客人来</button>
+              <span class="guest-summary" id="guest-summary" hidden></span>
               <div class="guest-collapsed-note" id="guest-collapsed-note" hidden></div>
               <div id="guest-body" hidden>
                 <div class="guest-box">
@@ -136,11 +151,10 @@
             </div>
           </div>
 
-          <div class="sec activity-sec card-sec acc-orange">
-            <h2 class="sec-title"><span class="sec-ic" aria-hidden="true">💬</span>家里动态</h2>
-            <div class="activity-card"><div class="history-box"></div></div>
+          <div class="sec lite-sec activity-lite">
+            <div class="lite-head"><h2 class="lite-title">家里动态</h2><button type="button" class="lite-more act-more">全部</button></div>
+            <div class="history-box" data-limit="5"></div>
           </div>
-          <div class="sec page-fb" data-fb-slot></div>
         </div>
       </section>
 

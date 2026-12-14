@@ -383,3 +383,60 @@ h1, h2, h3, .ih-name, .menu-row b, .sec-title, .day-date, .ing-head h3, .sheet h
 .chip.mine .x { flex: 0 0 auto; }
 .chip.mine { position: relative; padding-right: 52px; }
 .chip.mine .x { position: absolute; top: 6px; right: 8px; }
+
+/* ===== 首页改版（2026-12）：一行一件事，少说明 ===== */
+.lite-sec { margin-top: 22px; }
+.lite-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.lite-title { margin: 0 0 10px; font-size: 19px; font-weight: 800; color: hsl(30 25% 12%); }
+.lite-more { border: 0; background: none; font: inherit; font-size: 15px; font-weight: 700; color: hsl(36 85% 30%); padding: 6px 2px; cursor: pointer; }
+.activity-lite .history-box .act-item { padding: 8px 0; }
+
+.sum-card { margin-top: 18px; background: #fff; border: 1px solid hsl(38 50% 88%); border-radius: 20px; overflow: hidden; }
+.sum-item + .sum-item { border-top: 1px solid hsl(38 50% 92%); }
+.sum-row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 15px 16px; border: 0; background: none; font: inherit; text-align: left; color: hsl(30 25% 12%); cursor: pointer; min-height: 64px; box-sizing: border-box; }
+.sum-row.static { cursor: default; }
+.sum-ic { width: 38px; height: 38px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; flex: 0 0 auto; background: hsl(40 70% 95%); }
+.sum-ic.ic-home { background: #eaf5ee; }
+.sum-row.away .sum-ic.ic-home { background: #fdecd8; }
+.sum-ic.ic-dn { background: #fde8e4; }
+.sum-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sum-name { font-size: 18px; font-weight: 800; }
+.sum-sub { font-size: 14.5px; color: hsl(30 15% 38%); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sum-sub:empty { display: none; }
+.sum-val { font-size: 15px; font-weight: 700; text-align: right; max-width: 55%; }
+.sum-val.ok { color: #2e7d5b; }
+.sum-val.away { color: #a4500f; }
+.sum-tag { font-size: 13px; font-weight: 800; color: #a4500f; background: #fdecd8; border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+.sum-chev { font-size: 22px; color: hsl(35 20% 65%); transition: transform .15s; line-height: 1; }
+.sum-row.open .sum-chev { transform: rotate(90deg); }
+.sum-cta { flex: 0 0 auto; border: 0; border-radius: 12px; padding: 10px 16px; min-height: 44px; background: hsl(42 92% 66%); color: #2c2218; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; }
+.sum-body { padding: 0 16px 16px; }
+.sum-body[hidden] { display: none; }
+#fam-wishes:not([hidden]) { padding-top: 0; }
+#fam-wishes .chips { margin-top: 0; }
+
+.guest-lite { margin-top: 14px; }
+.guest-link { border: 0; background: none; font: inherit; font-size: 16px; font-weight: 700; color: hsl(36 85% 30%); padding: 8px 2px; cursor: pointer; }
+.guest-lite .guest-summary { margin-left: 6px; font-size: 14px; color: hsl(30 15% 38%); }
+.guest-lite .guest-collapsed-note { margin-top: 4px; }
+
+/* 妈妈那屏：7 天一行，上面那个重复的大框不要 */
+.compact-strip .day-big { display: none; }
+.compact-strip .day-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin-top: 0; }
+.compact-strip .day-grid .day-chip { min-height: 56px; padding: 6px 0; border-radius: 12px; }
+.compact-strip .day-grid .day-chip .dc-top { font-size: 15px; }
+.compact-strip .day-grid .day-chip .dc-date { display: none; }
+.compact-strip .day-grid .day-chip .dc-st { font-size: 12px; margin-top: 2px; }
+.plan-box { margin-top: 12px; background: #fff; border: 1px solid hsl(38 50% 88%); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.plan-box .home-sec { margin: 0; }
+.away-banner { font-size: 16.5px; font-weight: 800; color: #a4500f; background: #fdecd8; border-radius: 12px; padding: 10px 12px; }
+.plan-box .bf-strip { margin: 0; padding: 0; background: none; border: 0; box-shadow: none; }
+.bf-strip .bs-bd { flex-direction: column; gap: 4px; flex-wrap: nowrap; }
+.bs-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; font-size: 17px; line-height: 1.55; }
+.bs-dishes { font-weight: 800; }
+.bs-who { font-size: 15.5px; font-weight: 600; color: hsl(30 15% 38%); }
+.plan-box #dinner-plan .plan-card { margin: 0; }
+.random-link { display: block; margin: 8px auto 0; border: 0; background: none; font: inherit; font-size: 15.5px; font-weight: 700; color: hsl(36 85% 30%); padding: 8px; cursor: pointer; }
+.wish-row { margin-top: 0; }
+.plan-box #dinner-plan .plan-card { border: 0; background: none; box-shadow: none; padding: 0; }
+.plan-box #dinner-plan .plan-card::before { display: none; }
