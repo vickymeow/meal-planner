@@ -107,6 +107,12 @@ async function phone(me, tz) {
     if (b.task === "recipe" && /水煮牛肉|宫保鸡丁|鱼香茄子|回锅肉|干炒牛河|蜜汁叉烧|酸菜炒肉丝|番茄炒蛋/.test(b.name)) { aiCalls.recipe = (aiCalls.recipe || 0) + 1; return r.fulfill({ contentType: "application/json", body: JSON.stringify({ cat: "meat", ings: ["牛肉 300克", "豆芽 1 把", "郫县豆瓣酱 1 勺"], steps: ["牛肉切片腌 10 分钟。", "豆芽焯水铺底。", "炒香豆瓣酱加水烧开，下肉片煮 2 分钟。"], prep: "" }) }); }
     return r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "no_key" }) });
   });
+  // 假的小红书导入：带 notrecipe 的链接说「不是菜谱」，其他的回一道菜
+  await ctx.route("**/functions/v1/mp-import", (r) => {
+    const b = JSON.parse(r.request().postData() || "{}");
+    if (/notrecipe/.test(b.url || "")) return r.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ error: "not_recipe", why: "这是探店视频" }) });
+    return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, name: "芝士牛肉卷", meal: "dinner", cat: "meat", ings: ["肥牛卷 300克", "芝士片 4片"], steps: ["肥牛卷铺平放芝士卷起来。", "平底锅小火煎 3 分钟。"], prep: "", why: "", link: "https://xhslink.com/abc", photo: "", via: "video" }) });
+  });
   await ctx.route("**/api.open-meteo.com/**", (r) => { // 假天气，不连外网
     const time = []; for (let i = -1; i < 9; i++) { const d = new Date(); d.setDate(d.getDate() + i); time.push(d.toISOString().slice(0, 10)); }
     r.fulfill({ contentType: "application/json", body: JSON.stringify({ daily: { time, weather_code: time.map(() => 1), temperature_2m_max: time.map(() => 18), temperature_2m_min: time.map(() => 9) } }) });
@@ -114,7 +120,7 @@ async function phone(me, tz) {
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => { if (m.type() === "error" && !/pollinations|net::ERR_FAILED|status of 50[23]/.test(m.text())) errors.push(m.text()); });
+  page.on("console", (m) => { if (m.type() === "error" && !/pollinations|net::ERR_FAILED|status of (50[23]|422)/.test(m.text())) errors.push(m.text()); });
   await page.goto(`${BASE}/?h=${H}&me=${me}`);
   await page.waitForTimeout(600);
   return { page, errors, ctx };
@@ -843,6 +849,22 @@ check("家里人那屏没有小字说明", await C.locator("#view-family .hint")
 check("妈妈那屏留几句提示", /先点哪天/.test(await M.locator("#view-today").innerText()));
 await C.click("#fam-order-btn");
 check("家里人点菜那页不写说明句", await C.locator(".sheet .sheet-sub").count() === 0);
+await C.locator(".sheet .sheet-close").last().click();
+
+// 贴小红书链接加菜：菜谱页有按钮；不是菜谱的说清楚；读好了能改、加进菜谱，做法页有原帖链接
+await C.click("#nav-menu"); await C.waitForTimeout(150);
+check("菜谱页有「贴小红书链接加菜」", await C.locator("#menu-link-btn").isVisible());
+await C.click("#menu-link-btn");
+await C.locator(".sheet textarea").fill("看看这个 http://xhslink.com/notrecipe 复制本条信息");
+await C.locator(".sheet .sheet-cta", { hasText: "读这条" }).click(); await C.waitForTimeout(300);
+check("不是菜谱的链接：说清楚为什么", /不是在教做菜：这是探店视频/.test(await C.locator(".sheet").innerText()));
+await C.locator(".sheet textarea").fill("【芝士牛肉卷】 http://xhslink.com/abc 复制本条信息，打开小红书");
+await C.locator(".sheet .sheet-cta", { hasText: "读这条" }).click(); await C.waitForTimeout(300);
+check("读好了显示菜名、配料、做法", /读好了/.test(await C.locator(".sheet h3").innerText()) && await C.locator(".sheet input.add-input").inputValue() === "芝士牛肉卷" && /肥牛卷 300克/.test(await C.locator(".sheet textarea").first().inputValue()));
+await C.locator(".sheet").screenshot({ path: `${SHOTS}/19-xhs-import.png` });
+await C.locator(".sheet .sheet-cta", { hasText: "加进菜谱" }).click(); await C.waitForTimeout(250);
+check("加进菜谱，带原帖链接", await C.evaluate(() => { const d = MPStore.get("dish:芝士牛肉卷"); return !!d && d.link === "https://xhslink.com/abc" && d.steps.length === 2 && d.order < 0; }));
+check("做法页有「看小红书原帖」", await C.locator(".sheet a", { hasText: "看小红书原帖" }).count() === 1);
 await C.locator(".sheet .sheet-close").last().click();
 
 check("妈妈手机没有脚本报错", mom.errors.length === 0, mom.errors.join(" | "));
