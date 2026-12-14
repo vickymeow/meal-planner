@@ -323,3 +323,13 @@ img.act-dot.act-img { object-fit: cover; padding: 0; background: #f7e3c3; }
 .chip.has-later .later-btn { margin-left: auto; white-space: nowrap; }
 .chip.has-later .x { flex: 0 0 auto; }
 .later-chips .chip .wish-msg, .later-chips .chip .later-tag { display: none; }
+
+/* 小红书加菜：读的时候、加好了，底部上方一条提示，点了看这道菜 */
+.xhs-news { position: fixed; left: 12px; right: 12px; bottom: calc(100px + env(safe-area-inset-bottom)); z-index: 60;
+  display: flex; align-items: center; gap: 10px; padding: 14px 14px 14px 16px; border-radius: 18px;
+  background: #2e7d5b; color: #fff; font-size: 17px; font-weight: 800; box-shadow: 0 10px 26px rgba(30, 70, 45, .3); }
+.xhs-news[hidden] { display: none; }
+.xhs-news.reading { background: #3a2a1c; }
+.xhs-news .xn-go { flex: 1; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 0; cursor: pointer; }
+.xhs-news .xn-go small { display: block; font-size: 14px; font-weight: 600; opacity: .9; margin-top: 2px; }
+.xhs-news .xn-x { background: rgba(255,255,255,.18); border: 0; color: #fff; width: 36px; height: 36px; border-radius: 50%; font-size: 18px; cursor: pointer; flex: 0 0 auto; }

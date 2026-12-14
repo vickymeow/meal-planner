@@ -304,7 +304,7 @@ Deno.serve(async (req) => {
       if (ex) same = true;
       else {
         const now = Date.now();
-        const dish: Record<string, unknown> = { name: out.name, meal: out.meal, cat: out.cat || "meat", ings: out.ings, steps: out.steps, order: -Math.round(now / 1000), link: url };
+        const dish: Record<string, unknown> = { name: out.name, meal: out.meal, cat: out.cat || "meat", ings: out.ings, steps: out.steps, order: -Math.round(now / 1000), link: url, xhsAt: now, xhsBy: who };
         if (out.prep) dish.prep = out.prep;
         const items: unknown[] = [{ id: "dish:" + out.name, data: dish, by: who }];
         if (photo) items.push({ id: "photo:" + out.name, data: { src: photo, from: "xhs", t: now }, by: who });
