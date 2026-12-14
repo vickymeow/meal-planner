@@ -1725,6 +1725,7 @@
     row2.appendChild(btn("mini-btn", drawing[name] ? "🎨 正在画…" : ph && ph.src && ph.ai ? "🎨 AI 再换一张" : "🎨 AI 画一张", function () { aiDrawPhoto(name); }));
     if (ph && ph.src && !ph.ai) row2.appendChild(btn("mini-btn", "用回默认图", function () { S.del("photo:" + name); openRecipe(name); }));
     sheet.appendChild(row2);
+    if (d && d.link) { var lk = el("a", "mini-btn", "📕 看小红书原帖"); lk.href = d.link; lk.target = "_blank"; lk.rel = "noopener"; lk.style.cssText = "display:block;text-align:center;margin-top:10px;text-decoration:none"; sheet.appendChild(lk); }
     sheet.appendChild(closeBtn("知道了，返回"));
     openSheet();
   }
@@ -1809,6 +1810,125 @@
     sheet.appendChild(closeBtn("不加了"));
     openSheet();
     setTimeout(function () { if (!st.name) input.focus(); }, 80);
+  }
+  // 贴小红书链接加菜：后台打开这条笔记，视频让 AI 看完（画面 + 口播），整理成菜名、配料、做法；封面当照片
+  $("menu-link-btn").addEventListener("click", function () { openLinkImport(); });
+  var linkJob = null; // 正在读的那条：关掉单子再打开还能接着看结果
+  function importLink(text) {
+    if (!S.household() || !window.fetch) return Promise.reject(new Error("local"));
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 150000);
+    return fetch(CFG.supabaseUrl + "/functions/v1/mp-import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: CFG.supabaseKey },
+      body: JSON.stringify({ h: S.household(), url: text }),
+      signal: ctl ? ctl.signal : undefined
+    }).then(function (r) {
+      clearTimeout(timer);
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) { var e = new Error(j.error || ("HTTP " + r.status)); e.code = j.error; e.why = j.why; throw e; }
+        return j;
+      });
+    }, function (e) { clearTimeout(timer); throw e; });
+  }
+  function linkErrText(e) {
+    var c = e && e.code;
+    if (c === "no_link" || c === "not_xhs") return "这不是小红书的链接。在小红书点「分享 → 复制链接」再贴进来。";
+    if (c === "cant_read") return "这条打不开（小红书没让看），换一条试试。";
+    if (c === "not_recipe") return "这条看起来不是在教做菜" + (e.why ? "：" + e.why : "。");
+    if (c === "no_key") return "AI 还没开通。";
+    return "没读出来，等一下再试。";
+  }
+  function openLinkImport(prefill) {
+    if (linkJob && linkJob.state === "reading") { renderLinkReading(); openSheet(); return; }
+    if (linkJob && linkJob.state === "done") { renderLinkResult(linkJob.r); openSheet(); return; }
+    sheet.innerHTML = "<h3>🔗 贴小红书链接加菜</h3>" + '<p class="sheet-sub">在小红书点「分享 → 复制链接」，贴在下面。视频也行。</p>';
+    var input = el("textarea", "add-input"); input.placeholder = "贴在这里"; input.value = prefill || ""; input.setAttribute("aria-label", "小红书链接");
+    input.style.minHeight = "84px";
+    sheet.appendChild(input);
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      sheet.appendChild(btn("mini-btn", "📋 粘贴", function () {
+        navigator.clipboard.readText().then(function (t) { if (t) input.value = t; }).catch(function () { input.focus(); });
+      }));
+    }
+    if (linkJob && linkJob.state === "error") { var p = el("p", "assist-hint", esc(linkJob.msg)); sheet.appendChild(p); }
+    sheet.appendChild(btn("sheet-cta", "读这条", function () {
+      var t = trim(input.value);
+      if (!/https?:\/\//.test(t)) { toast("先贴链接"); input.focus(); return; }
+      linkJob = { state: "reading", text: t, t: Date.now() };
+      renderLinkReading();
+      importLink(t).then(function (r) {
+        linkJob = { state: "done", r: r, text: t };
+        if (sheetIsOpen() && sheet.querySelector(".link-reading")) renderLinkResult(r);
+        else toast("小红书那条读好了：" + r.name + "，点「贴小红书链接加菜」看");
+      }).catch(function (e) {
+        linkJob = { state: "error", msg: linkErrText(e), text: t };
+        if (sheetIsOpen() && sheet.querySelector(".link-reading")) openLinkImport(t);
+        else toast(linkJob.msg);
+      });
+    }));
+    sheet.appendChild(closeBtn("不加了"));
+    openSheet();
+    setTimeout(function () { if (!input.value) input.focus(); }, 80);
+  }
+  function renderLinkReading() {
+    sheet.innerHTML = "<h3>🔗 正在看这条笔记…</h3>" +
+      '<p class="sheet-sub link-reading">视频要看完才写得出做法，大概半分钟到一分钟。可以先关掉，读好了会提醒。</p>' +
+      '<div class="read-panel" style="text-align:center;font-size:40px">📕 👀</div>';
+    sheet.appendChild(closeBtn("先关掉"));
+  }
+  function renderLinkResult(r) {
+    var st = { name: r.name, meal: r.meal === "breakfast" ? "breakfast" : "dinner" };
+    sheet.innerHTML = "<h3>读好了，对吗？</h3>";
+    if (r.photo) { var im = el("img", "dish-photo"); im.src = r.photo; im.alt = r.name; im.style.cssText = "width:100%;max-height:220px;object-fit:cover;border-radius:14px;margin-bottom:10px"; sheet.appendChild(im); }
+    var same = dish(r.name);
+    var near = findDishes(r.name, st.meal).filter(function (n) { return n !== r.name; }).slice(0, 3);
+    if (same || near.length) {
+      var box = el("div", "found-box");
+      box.appendChild(el("h4", null, same ? "菜谱里已经有「" + esc(r.name) + "」" : "菜谱里有差不多的"));
+      var g = el("div", "pick-grid");
+      (same ? [r.name] : near).forEach(function (n) { g.appendChild(pickCard(n, "点一下看做法", function () { openRecipe(n); })); });
+      box.appendChild(g);
+      sheet.appendChild(box);
+    }
+    sheet.appendChild(el("label", "f", "菜名"));
+    var input = el("input", "add-input"); input.type = "text"; input.value = r.name; input.setAttribute("aria-label", "菜名");
+    sheet.appendChild(input);
+    var tg = el("div", "meal-toggle");
+    [["breakfast", "早饭"], ["dinner", "晚饭"]].forEach(function (m) {
+      var b = btn(st.meal === m[0] ? "on" : "", m[1], function () { st.meal = m[0]; tg.querySelectorAll("button").forEach(function (x) { x.className = ""; }); b.className = "on"; });
+      tg.appendChild(b);
+    });
+    sheet.appendChild(tg);
+    sheet.appendChild(el("label", "f", "配料"));
+    var ings = el("textarea", "add-input"); ings.value = (r.ings || []).join("\n"); ings.setAttribute("aria-label", "配料");
+    sheet.appendChild(ings);
+    sheet.appendChild(el("label", "f", "怎么做"));
+    var steps = el("textarea", "add-input"); steps.value = (r.steps || []).join("\n"); steps.style.minHeight = "180px"; steps.setAttribute("aria-label", "做法");
+    sheet.appendChild(steps);
+    if (r.why) sheet.appendChild(el("p", "sheet-sub", esc(r.why)));
+    sheet.appendChild(btn("sheet-cta", same ? "用这条的做法替换" : "加进菜谱", function () {
+      var name = trim(input.value);
+      if (!name) { toast("先写菜名"); input.focus(); return; }
+      var cur = dish(name);
+      var nd = Object.assign({}, cur || { order: newOrder() }, {
+        name: name, meal: cur ? cur.meal : st.meal, cat: r.cat || (cur && cur.cat) || guessCat(name),
+        ings: splitLines(ings.value), steps: String(steps.value).split(/\n+/).map(trim).filter(Boolean), link: r.link || ""
+      });
+      if (r.prep) nd.prep = r.prep;
+      var ops = [{ id: "dish:" + name, data: nd }];
+      var ph = S.get("photo:" + name);
+      if (r.photo && !(ph && ph.src && !ph.ai)) ops.push({ id: "photo:" + name, data: { src: r.photo, from: "xhs", t: Date.now() } });
+      S.putMany(ops);
+      log(cur ? "「" + name + "」换成了小红书上的做法" : "菜谱里加了新菜：" + name + "（小红书）");
+      linkJob = null;
+      ui.menuTab = nd.meal === "breakfast" ? "breakfast" : "dinner";
+      toast(cur ? "换好了：" + name : "加好了：" + name);
+      openRecipe(name);
+    }));
+    sheet.appendChild(btn("sheet-close", "换一条", function () { linkJob = null; openLinkImport(); }));
+    sheet.appendChild(btn("sheet-close", "不加了", function () { linkJob = null; closeSheet(); }));
+    sheet.scrollTop = 0;
   }
   // 帮我想新菜：先选口味（川菜、粤菜…），AI 一次想 4 道菜谱里没有的；AI 不通就用自带的推荐
   var REC_STYLES = ["随便", "家常菜", "川菜", "粤菜", "湘菜", "东北菜", "江浙菜", "清淡", "汤", "早饭"];
