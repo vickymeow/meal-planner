@@ -1681,6 +1681,7 @@
   }
   function openRecipe(name) {
     var d = dish(name);
+    if (d && d.xhsAt && !xhsSeen()[name]) { var sm = xhsSeen(); sm[name] = Date.now(); LS.set("mp:xhsSeen", sm); setTimeout(renderXhsNews, 0); }
     sheet.innerHTML = '<div class="ing-head">' + dishMedia(name) + '<div><div class="ih-name">' + esc(name) + "</div>" +
       (dishTags(d).length ? '<div style="font-size:15px;color:#5d4f3f">' + esc(dishTags(d).map(catLabel).join(" · ")) + "</div>" : "") + "</div></div>";
     var ul = el("ul", "ing-list");
@@ -1821,7 +1822,7 @@
     return fetch(CFG.supabaseUrl + "/functions/v1/mp-import", {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: CFG.supabaseKey },
-      body: JSON.stringify({ h: S.household(), url: text }),
+      body: JSON.stringify({ h: S.household(), url: text, me: ui.me }),
       signal: ctl ? ctl.signal : undefined
     }).then(function (r) {
       clearTimeout(timer);
@@ -1838,6 +1839,36 @@
     if (c === "not_recipe") return "这条看起来不是在教做菜" + (e.why ? "：" + e.why : "。");
     if (c === "no_key") return "AI 还没开通。";
     return "没读出来，等一下再试。";
+  }
+  // 底部那条提示：正在读 → 加好了「点击查看」。加好的菜存在家里的库里（xhsAt / xhsBy），
+  // 所以中途关了 App、换了页面，回来照样看得到；点过或者关掉就不再出现
+  function xhsSeen() { return LS.get("mp:xhsSeen", {}); }
+  function markXhsSeen(name) { var m = xhsSeen(); m[name] = Date.now(); LS.set("mp:xhsSeen", m); renderXhsNews(); }
+  function xhsFresh() {
+    var seen = xhsSeen(), since = Date.now() - 2 * 86400000;
+    return allDishes().filter(function (d) { return d.xhsAt && d.xhsAt > since && d.xhsBy === ui.me && !seen[d.name]; })
+      .sort(function (a, b) { return b.xhsAt - a.xhsAt; });
+  }
+  var xhsToasted = {};
+  function renderXhsNews() {
+    var box = $("xhs-news"); if (!box) return;
+    box.innerHTML = "";
+    var fresh = ui.me ? xhsFresh() : [];
+    if (linkJob && linkJob.state === "reading") {
+      box.className = "xhs-news reading"; box.hidden = false;
+      var g0 = el("div", "xn-go", "⏳ 正在读小红书那条…<small>读好了会自己加进菜谱，这里会告诉你</small>");
+      box.appendChild(g0);
+      return;
+    }
+    if (!fresh.length) { box.hidden = true; return; }
+    var d = fresh[0];
+    if (!xhsToasted[d.name]) { xhsToasted[d.name] = true; if (!(sheetIsOpen() && sheet.querySelector(".ih-name"))) toast("✅ 加好了：" + d.name); }
+    box.className = "xhs-news"; box.hidden = false;
+    var go = btn("xn-go", "", function () { markXhsSeen(d.name); ui.menuTab = d.meal === "breakfast" ? "breakfast" : "dinner"; openRecipe(d.name); },
+      "看" + d.name);
+    go.innerHTML = "✅「" + esc(d.name) + "」已加进菜谱<small>点这里看做法" + (fresh.length > 1 ? "（还有 " + (fresh.length - 1) + " 道）" : "") + "</small>";
+    box.appendChild(go);
+    box.appendChild(btn("xn-x", "✕", function () { markXhsSeen(d.name); }, "知道了"));
   }
   function openLinkImport(prefill) {
     if (linkJob && linkJob.state === "reading") { renderLinkReading(); openSheet(); return; }
@@ -1857,12 +1888,27 @@
       if (!/https?:\/\//.test(t)) { toast("先贴链接"); input.focus(); return; }
       linkJob = { state: "reading", text: t, t: Date.now() };
       renderLinkReading();
+      renderXhsNews();
       importLink(t).then(function (r) {
+        var showing = sheetIsOpen() && sheet.querySelector(".link-reading");
+        if (r.saved) {
+          // 后台已经加进菜谱了：拉一下；还在等的就直接打开这道菜，没在等的底部出「已加进菜谱，点这里看」
+          linkJob = null;
+          ui.menuTab = r.meal === "breakfast" ? "breakfast" : "dinner";
+          var go = function () {
+            if (showing && sheetIsOpen() && sheet.querySelector(".link-reading")) { toast("✅ 加好了：" + r.name); markXhsSeen(r.name); openRecipe(r.name); }
+            renderAll();
+          };
+          Promise.resolve(S.syncNow && S.syncNow()).then(go, go);
+          return;
+        }
         linkJob = { state: "done", r: r, text: t };
-        if (sheetIsOpen() && sheet.querySelector(".link-reading")) renderLinkResult(r);
+        renderXhsNews();
+        if (showing) renderLinkResult(r);
         else toast("小红书那条读好了：" + r.name + "，点「贴小红书链接加菜」看");
       }).catch(function (e) {
         linkJob = { state: "error", msg: linkErrText(e), text: t };
+        renderXhsNews();
         if (sheetIsOpen() && sheet.querySelector(".link-reading")) openLinkImport(t);
         else toast(linkJob.msg);
       });
@@ -1873,7 +1919,7 @@
   }
   function renderLinkReading() {
     sheet.innerHTML = "<h3>🔗 正在看这条笔记…</h3>" +
-      '<p class="sheet-sub link-reading">视频要看完才写得出做法，大概半分钟到一分钟。可以先关掉，读好了会提醒。</p>' +
+      '<p class="sheet-sub link-reading">视频要看完才写得出做法，大概一分钟。可以先关掉，读好了会自己加进菜谱，底下会出一条「已加进菜谱，点这里看」。</p>' +
       '<div class="read-panel" style="text-align:center;font-size:40px">📕 👀</div>';
     sheet.appendChild(closeBtn("先关掉"));
   }
@@ -2792,6 +2838,7 @@
     if (isMom()) { renderMomPlan(); renderCook(); }
     else renderFamily();
     renderMenu(); renderBuy(); renderHistory(); renderFeedback(); renderProfile();
+    renderXhsNews();
   }
   function queueRender() { if (renderQueued) return; renderQueued = true; requestAnimationFrame(renderAll); }
 

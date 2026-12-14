@@ -108,10 +108,16 @@ async function phone(me, tz) {
     return r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "no_key" }) });
   });
   // 假的小红书导入：带 notrecipe 的链接说「不是菜谱」，其他的回一道菜
-  await ctx.route("**/functions/v1/mp-import", (r) => {
+  await ctx.route("**/functions/v1/mp-import", async (r) => {
+    await new Promise((res) => setTimeout(res, 700));
     const b = JSON.parse(r.request().postData() || "{}");
     if (/notrecipe/.test(b.url || "")) return r.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ error: "not_recipe", why: "这是探店视频" }) });
-    return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, name: "芝士牛肉卷", meal: "dinner", cat: "meat", ings: ["肥牛卷 300克", "芝士片 4片"], steps: ["肥牛卷铺平放芝士卷起来。", "平底锅小火煎 3 分钟。"], prep: "", why: "", link: "https://xhslink.com/abc", photo: "", via: "video" }) });
+    // 跟真的一样：后台直接写进同步库；菜谱里已经有了就不动，回 same
+    const r0 = { ok: true, name: "芝士牛肉卷", meal: "dinner", cat: "meat", ings: ["肥牛卷 300克", "芝士片 4片"], steps: ["肥牛卷铺平放芝士卷起来。", "平底锅小火煎 3 分钟。"], prep: "", why: "", link: "https://xhslink.com/abc", photo: "", via: "video" };
+    const ex = db.get("dish:" + r0.name);
+    if (ex && !ex.deleted) return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ...r0, same: true, saved: false }) });
+    db.set("dish:" + r0.name, { id: "dish:" + r0.name, data: { name: r0.name, meal: r0.meal, cat: r0.cat, ings: r0.ings, steps: r0.steps, order: -Math.round(Date.now() / 1000), link: r0.link, xhsAt: Date.now(), xhsBy: b.me }, deleted: false, by: b.me, at: tick() });
+    return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ...r0, saved: true, same: false }) });
   });
   await ctx.route("**/api.open-meteo.com/**", (r) => { // 假天气，不连外网
     const time = []; for (let i = -1; i < 9; i++) { const d = new Date(); d.setDate(d.getDate() + i); time.push(d.toISOString().slice(0, 10)); }
@@ -856,16 +862,28 @@ await C.click("#nav-menu"); await C.waitForTimeout(150);
 check("菜谱页有「贴小红书链接加菜」", await C.locator("#menu-link-btn").isVisible());
 await C.click("#menu-link-btn");
 await C.locator(".sheet textarea").fill("看看这个 http://xhslink.com/notrecipe 复制本条信息");
-await C.locator(".sheet .sheet-cta", { hasText: "读这条" }).click(); await C.waitForTimeout(300);
+await C.locator(".sheet .sheet-cta", { hasText: "读这条" }).click(); await C.waitForTimeout(1100);
 check("不是菜谱的链接：说清楚为什么", /不是在教做菜：这是探店视频/.test(await C.locator(".sheet").innerText()));
 await C.locator(".sheet textarea").fill("【芝士牛肉卷】 http://xhslink.com/abc 复制本条信息，打开小红书");
-await C.locator(".sheet .sheet-cta", { hasText: "读这条" }).click(); await C.waitForTimeout(300);
-check("读好了显示菜名、配料、做法", /读好了/.test(await C.locator(".sheet h3").innerText()) && await C.locator(".sheet input.add-input").inputValue() === "芝士牛肉卷" && /肥牛卷 300克/.test(await C.locator(".sheet textarea").first().inputValue()));
-await C.locator(".sheet").screenshot({ path: `${SHOTS}/19-xhs-import.png` });
-await C.locator(".sheet .sheet-cta", { hasText: "加进菜谱" }).click(); await C.waitForTimeout(250);
-check("加进菜谱，带原帖链接", await C.evaluate(() => { const d = MPStore.get("dish:芝士牛肉卷"); return !!d && d.link === "https://xhslink.com/abc" && d.steps.length === 2 && d.order < 0; }));
+await C.locator(".sheet .sheet-cta", { hasText: "读这条" }).click(); await C.waitForTimeout(150);
+// 读的时候关掉：底下有「正在读」；读好了变成「已加进菜谱」，点了打开这道菜
+await C.locator(".sheet .sheet-close").last().click(); await C.waitForTimeout(100);
+check("读的时候底下有「正在读小红书」", /正在读小红书/.test(await C.locator("#xhs-news").innerText()));
+await C.waitForTimeout(1200);
+check("读好了底下出「已加进菜谱」", /芝士牛肉卷」已加进菜谱/.test(await C.locator("#xhs-news").innerText()));
+await C.locator("#xhs-news").screenshot({ path: `${SHOTS}/20-xhs-news.png` });
+await C.locator("#xhs-news .xn-go").click(); await C.waitForTimeout(200);
+check("点了提示打开这道菜，提示不再出现", await C.locator("#xhs-news").isHidden());
+check("读好了自己进菜谱，直接打开这道菜", /芝士牛肉卷/.test(await C.locator(".sheet .ih-name").innerText().catch(() => "")) && await C.evaluate(() => { const d = MPStore.get("dish:芝士牛肉卷"); return !!d && d.link === "https://xhslink.com/abc" && d.steps.length === 2 && d.order < 0; }));
 check("做法页有「看小红书原帖」", await C.locator(".sheet a", { hasText: "看小红书原帖" }).count() === 1);
+await C.locator(".sheet").screenshot({ path: `${SHOTS}/19-xhs-import.png` });
+// 再贴一次同一条（菜谱里已经有了）：不自动覆盖，给「用这条的做法替换」
 await C.locator(".sheet .sheet-close").last().click();
+await C.click("#menu-link-btn");
+await C.locator(".sheet textarea").fill("http://xhslink.com/abc");
+await C.locator(".sheet .sheet-cta", { hasText: "读这条" }).click(); await C.waitForTimeout(1100);
+check("已有同名菜：读好了给「用这条的做法替换」", await C.locator(".sheet .sheet-cta", { hasText: "用这条的做法替换" }).count() === 1);
+await C.locator(".sheet .sheet-close", { hasText: "不加了" }).click();
 
 check("妈妈手机没有脚本报错", mom.errors.length === 0, mom.errors.join(" | "));
 check("小陈手机没有脚本报错", chen.errors.length === 0, chen.errors.join(" | "));
