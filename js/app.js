@@ -701,10 +701,13 @@
   function renderPeople() {
     var id = ui.planDay, eve = eveLabel(id);
     var away = D.PEOPLE.filter(function (p) { return !isHome(id, p.id); });
+    var bfAway = D.PEOPLE.filter(function (p) { return !isHome(id, p.id, "bf"); });
     var gc = guestCount(id);
-    $("people").innerHTML = away.length
+    $("people").innerHTML = (bfAway.length
+      ? '<div class="away-banner">' + esc(bfAway.map(function (p) { return p.name; }).join("、")) + esc(dayName(id)) + "早饭不在家</div>" : "") +
+      (away.length
       ? '<div class="away-banner">' + esc(away.map(function (p) { return p.name; }).join("、")) + eve + "不在家 · " + totalPeople(id) + " 个人吃</div>"
-      : '<div class="home-line"><span>🏠 ' + eve + (gc ? " <b>" + totalPeople(id) + " 人</b>吃饭" : "都在家吃饭") + "</span></div>";
+      : '<div class="home-line"><span>🏠 ' + eve + (gc ? " <b>" + totalPeople(id) + " 人</b>吃饭" : bfAway.length ? "都在家吃" : "都在家吃饭") + "</span></div>");
     var gbox = $("guests-mom"), list = guests(id);
     if (!list.length) { gbox.hidden = true; gbox.innerHTML = ""; return; }
     gbox.hidden = false;
@@ -819,6 +822,13 @@
       line.appendChild(el("span", "bs-who", esc(g.people.map(function (p) { return p.name; }).join("、")) + (g.note ? " · " + esc(g.note) : "")));
       body.appendChild(line);
     });
+    var bfAway = peopleInOrder().filter(function (p) { return !isHome(id, p.id, "bf"); });
+    if (bfAway.length && people.length) {
+      var al = el("div", "bs-line");
+      al.appendChild(el("span", "bs-dishes", '<span class="bs-none">不在家</span>'));
+      al.appendChild(el("span", "bs-who", esc(bfAway.map(function (p) { return p.name; }).join("、"))));
+      body.appendChild(al);
+    }
     box.appendChild(body);
   }
   function renderMomDinner() {
@@ -990,7 +1000,7 @@
     });
     box.appendChild(dnCard);
     var away = D.PEOPLE.filter(function (p) { return !isHome(id, p.id); }).map(function (p) { return p.name; });
-    var bfAway = D.PEOPLE.filter(function (p) { return !isHome(id, p.id, "bf") && isHome(id, p.id); }).map(function (p) { return p.name; });
+    var bfAway = D.PEOPLE.filter(function (p) { return !isHome(id, p.id, "bf"); }).map(function (p) { return p.name; });
     $("today-line").innerHTML = esc(dayName(id)) + "晚饭在家：" + esc(homePeople(id).map(function (p) { return p.name; }).join("、") || "没人") +
       (away.length ? "<br>" + esc(away.join("、")) + "晚饭不在家" : "") +
       (bfAway.length ? "<br>" + esc(bfAway.join("、")) + "早饭不在家" : "") +
@@ -1005,7 +1015,7 @@
     var dn = dinner(id);
     dn.forEach(function (n) { wishes().filter(function (w) { return w.dish === n && w.note; }).forEach(function (w) { notes.push(pname(w.person) + "说" + n + w.note); }); });
     return dn0 + "在家吃饭的有" + homePeople(id).map(function (p) { return p.name; }).join("、") + "，一共 " + totalPeople(id) + " 个人" +
-      (guestCount(id) ? "，其中客人 " + guestCount(id) + " 位" : "") + "。\n早饭，加热就行：" + (bf || "不用做") + "。\n晚饭：" + (dn.length ? dn.join("、") : "还没定") + "。" + (notes.length ? "\n备注：" + notes.join("；") + "。" : "");
+      (guestCount(id) ? "，其中客人 " + guestCount(id) + " 位" : "") + "。\n早饭，加热就行：" + (bf || "不用做") + (function () { var a = D.PEOPLE.filter(function (p) { return !isHome(id, p.id, "bf"); }).map(function (p) { return p.name; }); return a.length ? "；" + a.join("、") + "早饭不在家" : ""; })() + "。\n晚饭：" + (dn.length ? dn.join("、") : "还没定") + "。" + (notes.length ? "\n备注：" + notes.join("；") + "。" : "");
   }
   var reading = false;
   var readAudio = null;
