@@ -264,7 +264,8 @@
     var tokens = names.map(function (n) { return { k: "dish", s: n }; })
       .concat(D.PEOPLE.map(function (p) { return { k: "p", s: p.name, p: p }; }))
       .sort(function (a, b) { return b.s.length - a.s.length; });
-    var out = "", i = 0, str = String(text || "");
+    // 老近况里存的是「后天早饭：今天不吃」，只在显示时改成「不吃」，存量不动（Codex #140147）
+    var out = "", i = 0, str = String(text || "").replace(/早饭：今天不吃/g, "早饭：不吃");
     while (i < str.length) {
       var hit = null;
       for (var j = 0; j < tokens.length; j++) if (str.substr(i, tokens[j].s.length) === tokens[j].s) { hit = tokens[j]; break; }

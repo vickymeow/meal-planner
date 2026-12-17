@@ -183,6 +183,11 @@ const bfWasOpen = await C.locator("#fam-breakfast").isVisible();
 if (!bfWasOpen) await C.click("#fam-bf-toggle");
 check("选「这天不吃」：我的安排里也不写「今天不吃」", !/今天不吃/.test(await C.locator("#fam-breakfast").innerText()) && /不吃/.test(await C.locator("#fam-breakfast").innerText()));
 if (!bfWasOpen) await C.click("#fam-bf-toggle");
+// Codex #140147：上一版存下的老近况「后天早饭：今天不吃」，显示时也只写「不吃」，存的不动
+await C.evaluate(() => MPStore.put("log:" + (Date.now() + 5000) + "-old", { t: Date.now() + 5000, who: "chen", text: "定了后天早饭：今天不吃" }));
+await C.click("#nav-today"); await C.waitForTimeout(200);
+const histTxt = await C.locator("#home-root .history-box").innerText();
+check("老近况「早饭：今天不吃」显示成「早饭：不吃」，存的不动", /后天早饭：不吃/.test(histTxt) && !/今天不吃/.test(histTxt) && await C.evaluate(() => MPStore.list("log:").some((x) => x.data.text === "定了后天早饭：今天不吃")), histTxt.replace(/\n/g, " ").slice(0, 80));
 await C.click("#nav-today"); await C.waitForTimeout(120);
 await C.evaluate((b) => MPStore.del("bf:" + b + ":chen"), hmD2);
 await C.locator("#home-root .hm-days button").nth(0).click(); await C.waitForTimeout(100);
