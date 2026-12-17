@@ -958,6 +958,7 @@ await M.click("#nav-buy"); await M.waitForTimeout(200);
 check("买菜页分两段：菜单和日常、Costco；没有「这一周每天」", /菜单和日常/.test(await M.locator("#view-buy").innerText()) && await M.locator("#costco-sec").isVisible() && !(await M.locator("#week-list").count()));
 await M.fill("#costco-name", "厨房纸"); await M.fill("#costco-qty", "1 提"); await M.click("#costco-add-btn"); await M.waitForTimeout(150);
 await M.fill("#costco-name", "厨房纸"); await M.click("#costco-add-btn"); await M.waitForTimeout(150);
+check("Costco 说清同步到哪：连上家里写同一份，不说 Muse 看得到", /家里几部手机看到的是同一份/.test(await M.locator("#costco-note").innerText()) && !/Muse 也看得到/.test(await M.locator("#toast").innerText().catch(() => "")));
 check("Costco 加一样；同名没买的不会加第二条", (await M.locator("#costco-list .buy-row", { hasText: "厨房纸" }).count()) === 1 && /妈妈 加的/.test(await M.locator("#costco-list").innerText()));
 await syncBoth(M, C);
 await C.click("#nav-buy"); await C.waitForTimeout(200);
@@ -970,6 +971,11 @@ await M.locator("#costco-list .buy-row", { hasText: "厨房纸" }).locator(".cus
 await syncBoth(M, C);
 check("删掉 Costco 的一样：留删除标记，别的手机也拿掉", !!coId && db.get(coId).deleted === true && !(/厨房纸/.test(await C.locator("#costco-list").innerText())));
 await M.locator("#view-buy").screenshot({ path: `${SHOTS}/21-buy-costco.png` }).catch(() => {});
+const loc = await (await browser.newContext({ ...devices["iPhone 13"], locale: "zh-CN" })).newPage();
+await loc.goto(`${BASE}/?me=mom`); await loc.waitForTimeout(500);
+await loc.evaluate(() => document.getElementById("nav-buy").click()); await loc.waitForTimeout(200);
+check("没连上家里：Costco 写「只存在这部手机」", /只存在这部手机/.test(await loc.locator("#costco-note").innerText()));
+await loc.context().close();
 
 check("妈妈手机没有脚本报错", mom.errors.length === 0, mom.errors.join(" | "));
 check("小陈手机没有脚本报错", chen.errors.length === 0, chen.errors.join(" | "));

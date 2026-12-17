@@ -2248,7 +2248,7 @@
     if (costcoItems().some(function (it) { return it.name === name && !it.bought; })) { toast("「" + name + "」已经在 Costco 清单里了"); return false; }
     S.put("co:" + Date.now() + "-" + rnd(), { name: name, qty: trim(qty) || "", bought: false, by: ui.me, from: "app", t: Date.now() });
     log("Costco 清单加了：" + name);
-    toast("Costco 加了：" + name + "，Muse 也看得到");
+    toast("Costco 加了：" + name + (S.household() ? "" : "（只在这部手机）"));
     return true;
   }
   function unboughtCount() {
@@ -2327,6 +2327,8 @@
       }
     });
     // Costco：和 Muse 同一份
+    // 照实说同步到哪：没连上家里就只在这部手机；Muse 接上以后再改成「Muse 也看得到」
+    $("costco-note").textContent = S.household() ? "家里几部手机看到的是同一份" : "只存在这部手机，还没连上家里，别人看不到";
     var cb = $("costco-list"); cb.innerHTML = "";
     var co = costcoItems();
     if (!co.length) cb.appendChild(el("div", "wish-none", "Costco 清单是空的。"));
