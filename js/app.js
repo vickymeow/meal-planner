@@ -1774,7 +1774,7 @@
     var act = b.getAttribute("data-act"), name = b.getAttribute("data-name"), id = ui.homeDay;
     switch (act) {
       case "day": homeSetDay(b.getAttribute("data-id")); break;
-      case "me": $("nav-profile").click(); break;
+      case "me": showView("profile"); renderProfile(); break;
       case "recipe": openRecipe(name); break;
       case "toprep": var pr = $("hm-prep"); if (pr) pr.scrollIntoView({ behavior: "smooth", block: "start" }); break;
       case "done": finishDish(id, "dn:" + name, name); break;
@@ -3047,23 +3047,87 @@
   // =====================================================================
   //  导航 / 谁的手机 / 同步状态
   // =====================================================================
-  var VIEWS = ["home", "today", "family", "menu", "buy", "profile"];
+  // 2d：底部四个入口——首页、回望、菜谱、买菜，加一个说话按钮（照 mock）。「我的」从首页右上角自己的头像进
+  var VIEWS = ["home", "today", "family", "album", "menu", "buy", "profile"];
   function showView(v) {
     if (v === "today" && !isMom()) v = "family";
     if (v === "family" && isMom()) v = "today";
     ui.view = v;
     VIEWS.forEach(function (k) { $("view-" + k).hidden = k !== v; });
-    $("nav-today").classList.toggle("on", v === "home" || v === "today" || v === "family");
-    $("nav-menu").classList.toggle("on", v === "menu");
-    $("nav-buy").classList.toggle("on", v === "buy");
-    $("nav-profile").classList.toggle("on", v === "profile");
+    [["nav-today", v === "home" || v === "today" || v === "family"], ["nav-album", v === "album"], ["nav-menu", v === "menu"], ["nav-buy", v === "buy"]].forEach(function (x) {
+      $(x[0]).classList.toggle("on", x[1]);
+      if (x[1]) $(x[0]).setAttribute("aria-current", "page"); else $(x[0]).removeAttribute("aria-current");
+    });
     closeSheet();
+    if (v === "album") renderAlbum();
     var sc = $("view-" + v).querySelector(".screen-scroll"); if (sc) sc.scrollTop = 0;
   }
   $("nav-today").addEventListener("click", function () { if (ui.view !== "home") { showView("home"); renderHome(); } else { var sc = $("view-home").querySelector(".screen-scroll"); if (sc) sc.scrollTop = 0; } });
+  $("nav-album").addEventListener("click", function () { if (ui.view !== "album") ui.albumPage = 0; showView("album"); });
   $("nav-menu").addEventListener("click", function () { showView("menu"); });
   $("nav-buy").addEventListener("click", function () { showView("buy"); });
-  $("nav-profile").addEventListener("click", function () { showView("profile"); });
+
+  // ---------- 回望（2d 简单版）：一本能左右翻的周刊，封面《家常》 ----------
+  // 最近七天（到今天为止）定过的晚饭，一天一页；前面封面和一周食单，最后封底。
+  // 简单版先不做：抠图盘子、书签那一页、「收进相册 / 发到家人群」（第三批）
+  function albumWeek() {
+    var out = [], t = fromIso(todayIso());
+    for (var i = 6; i >= 0; i--) { var id = iso(addDays(t, -i)), dn = dinner(id); if (dn.length) out.push({ id: id, dn: dn }); }
+    return out;
+  }
+  function albumPages() {
+    var wk = albumWeek(), now = new Date(), st = D.solarTerm(now).current;
+    var soup = wk.some(function (d) { return d.dn.some(function (n) { return /汤|煲|炖/.test(n); }); });
+    var P = [];
+    P.push('<div class="pg cv"><h1>家常</h1><p class="no">' + cnNum(now.getMonth() + 1) + "月<br>第" + cnNum(Math.ceil(now.getDate() / 7)) + "周</p>" +
+      (wk.length ? '<div class="cv-pl">' + dishMedia(wk[wk.length - 1].dn[0], "al-pl") + "</div>" : "") +
+      '<p class="vt1">' + esc(st) + "，<br>" + (soup ? "宜炖汤" : "宜家常") + "</p></div>");
+    if (!wk.length) {
+      P.push('<div class="pg bk dk"><div class="ft"><h2>这一周，还没开饭</h2><p>定了晚饭，这里就有了</p></div></div>');
+      return P;
+    }
+    P.push('<div class="pg wk7"><h2>一周食单</h2><ol class="al-list">' + wk.map(function (d) {
+      var di = dayInfo(d.id);
+      return '<li><span class="al-wd">' + esc(di.rel === "今天" ? "今天" : di.short) + "</span>" + dishMedia(d.dn[0], "al-sm") + "<b>" + d.dn.map(esc).join("<br>") + "</b></li>";
+    }).join("") + "</ol></div>");
+    wk.forEach(function (d, k) {
+      var di = dayInfo(d.id), main = d.dn[0], x = dish(main), tip = x && x.steps && x.steps[0] ? String(x.steps[0]) : "";
+      if (tip.length > 26) tip = tip.slice(0, 25) + "…";
+      var gs = guests(d.id), extra = gs.length ? "客人来了，<br>多摆" + cnNum(Math.min(guestCount(d.id), 10)) + "双筷子" : "";
+      var tags = [di.rel === "今天" ? "今天" : di.short].concat(d.dn.some(isNewDish) ? ["初尝"] : []).join("　");
+      P.push('<div class="pg dy' + (k % 2 ? " alt" : "") + '"><div class="dy-pl">' + dishMedia(main, "al-pl") + "</div>" +
+        '<div class="tx"><small>' + esc(tags) + "</small><h2>" + d.dn.map(esc).join("<br>") + "</h2>" + (tip ? "<p>" + esc(tip) + "</p>" : "") + (extra ? '<p class="qh">' + extra + "</p>" : "") + "</div></div>");
+    });
+    P.push('<div class="pg bk dk"><div class="ft"><h2>下周，再开饭</h2><p>' + cnNum(Math.min(wk.length, 10)) + "顿晚饭，妈妈掌勺</p></div></div>");
+    return P;
+  }
+  function renderAlbum() {
+    var root = $("album-root"); if (!root) return;
+    var P = albumPages();
+    ui.albumPage = Math.max(0, Math.min(ui.albumPage || 0, P.length - 1));
+    root.innerHTML = '<div class="mg" id="album-mg">' + P.map(function (x, k) {
+      return x.replace('class="pg', 'style="z-index:' + (40 - k) + '" aria-hidden="' + (k !== ui.albumPage) + '" class="' + (k < ui.albumPage ? "f " : "") + "pg");
+    }).join("") + '<button type="button" class="pv" data-pg="-1" aria-label="上一页"></button><button type="button" class="nxp" data-pg="1" aria-label="下一页"></button></div>' +
+      '<p class="pn2"><span id="album-pn">' + (ui.albumPage + 1) + "</span> / " + P.length + "</p>";
+  }
+  function albumFlip(dir) {
+    var pages = document.querySelectorAll("#album-mg .pg"), n = pages.length;
+    var to = Math.max(0, Math.min((ui.albumPage || 0) + dir, n - 1));
+    if (to === ui.albumPage) return;
+    ui.albumPage = to;
+    pages.forEach(function (p, k) { p.classList.toggle("f", k < to); p.setAttribute("aria-hidden", String(k !== to)); });
+    $("album-pn").textContent = to + 1;
+  }
+  $("album-root").addEventListener("click", function (e) { var b = e.target.closest("[data-pg]"); if (b) albumFlip(+b.getAttribute("data-pg")); });
+  (function () {
+    var sx = null, sy = 0, box = $("album-root");
+    box.addEventListener("touchstart", function (e) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    box.addEventListener("touchend", function (e) {
+      if (sx === null) return;
+      var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) albumFlip(dx < 0 ? 1 : -1);
+    }, { passive: true });
+  })();
 
   function keepUrl() {
     // 网址里留着家庭密钥和「是谁」，这样「添加到主屏幕」以后图标打开也是对的
@@ -3222,6 +3286,7 @@
     if (isMom()) { renderMomPlan(); renderCook(); }
     else renderFamily();
     renderHome();
+    if (ui.view === "album") renderAlbum();
     renderMenu(); renderBuy(); renderHistory(); renderFeedback(); renderProfile();
     renderXhsNews();
   }

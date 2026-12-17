@@ -1,0 +1,82 @@
+/* 2d：底部四个入口 + 说话按钮（照 mock：一条毛玻璃胶囊，右边一个墨绿圆按钮）；回望周刊（简单版）。
+   放在所有样式最后，盖住旧的 .bottom-nav 样子。 */
+.bottom-nav.nv2 {
+  display: flex !important; align-items: center; gap: 10px;
+  padding: 8px 14px calc(12px + env(safe-area-inset-bottom)) !important;
+  background: #f7f0e3 !important; border-top: 0 !important; box-shadow: none !important;
+}
+.nv2 .nv-pill {
+  flex: 1; min-width: 0; display: flex; justify-content: space-around; padding: 4px; border-radius: 32px;
+  background: rgba(255, 250, 240, .86); -webkit-backdrop-filter: blur(22px) saturate(1.8); backdrop-filter: blur(22px) saturate(1.8);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .15), inset 0 0 0 .5px rgba(255, 255, 255, .56);
+}
+.bottom-nav.nv2 .nv-pill button {
+  flex: 1; min-width: 0; min-height: 56px; border-radius: 28px !important; border: 0; background: none !important; box-shadow: none !important;
+  color: #35251a !important; font: 500 13px/1.2 inherit !important; font-family: inherit !important;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; position: relative;
+}
+.bottom-nav.nv2 .nv-pill button svg { width: 24px; height: 24px; }
+.bottom-nav.nv2 .nv-pill button.on { background: #efe4cc !important; color: #4d5f2c !important; font-weight: 600 !important; }
+.nv2 .nav-badge { top: 2px !important; right: calc(50% - 26px) !important; min-width: 20px !important; height: 20px !important; font-size: 12px !important; }
+.nv2 .nv-mic {
+  flex: none; width: 64px; height: 64px; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
+  display: grid; place-items: center; background: #4d5f2c; color: #fffaf0; box-shadow: 0 6px 20px rgba(0, 0, 0, .18);
+  -webkit-tap-highlight-color: transparent;
+}
+.nv2 .nv-mic svg { width: 26px; height: 26px; }
+.nv2 .nv-mic:active { transform: scale(.95); }
+.nv2 .nv-mic[hidden] { display: none; }
+
+/* 回望：一本能左右翻的周刊 */
+#view-album {
+  --al-ink: #35251a; --al-mut: #75604d; --al-serif: "Noto Serif SC", "Songti SC", "Noto Serif CJK SC", "STSong", serif;
+  background: radial-gradient(120% 70% at 12% 0, #fffaf0, #fbf1de 55%, #f4e6cb);
+}
+#view-album .al-scroll { padding: calc(8px + env(safe-area-inset-top)) 0 calc(24px + env(safe-area-inset-bottom)) !important; }
+.mg {
+  position: relative; margin: 14px 14px 0; height: max(520px, calc(100dvh - 200px)); perspective: 1900px;
+  box-shadow: 0 12px 30px #5a3a1a30, 3px 2px 0 -1px #efe2c6, 6px 4px 0 -2px #e4d4b2;
+}
+.pg {
+  position: absolute; inset: 0; overflow: hidden; background: #fbf3e2; color: var(--al-ink); box-shadow: 0 0 1px #5a3a1a66;
+  transform-origin: 0 50%; transition: transform .85s cubic-bezier(.45, .05, .25, 1), opacity .2s .6s;
+  -webkit-backface-visibility: hidden; backface-visibility: hidden;
+}
+.pg.f { transform: rotateY(-155deg); opacity: 0; pointer-events: none; }
+.pg::before { content: ""; position: absolute; inset: 0; z-index: 8; pointer-events: none; background: linear-gradient(90deg, #4a2f1a30, #4a2f1a0d 3%, #fff0 8%); }
+.pg h2 { font: 700 40px/1.2 var(--al-serif); margin: 0; letter-spacing: .04em; }
+.pg p { margin: 0; }
+.pg small { font-size: 14px; color: var(--al-mut); letter-spacing: .06em; }
+.pg .qh { font: 400 20px/1.6 var(--al-serif); color: #4a2f1a; margin-top: 10px; }
+.pg .tx p:not(.qh) { font: 400 17px/1.85 var(--al-serif); margin-top: 6px; }
+.al-pl { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 50%; object-fit: cover; filter: drop-shadow(6px 12px 14px #5a3a1a55); }
+.pg .dish-tile.al-pl, .pg .dish-tile.al-sm { display: grid; place-items: center; background: #ead8b6; color: #6b4a2a; font: 700 40px var(--al-serif); }
+.pv, .nxp { position: absolute; top: 0; bottom: 0; width: 34%; z-index: 60; border: 0; background: none; padding: 0; opacity: 0; cursor: pointer; }
+.pv { left: 0; } .nxp { right: 0; }
+.pn2 { text-align: center; color: #75604d; font-size: 14px; margin: 12px 0 0; }
+/* 封面 */
+.pg.cv { background: #e9dcbf; }
+.cv h1 { font: 700 128px/1 var(--al-serif); letter-spacing: -.02em; color: #3f4d24; position: absolute; left: 14px; top: 26px; margin: 0; white-space: nowrap; }
+.cv .no { position: absolute; left: 24px; top: 180px; font: 600 17px/1.6 var(--al-serif); color: #3f4d24; }
+.cv .vt1 { position: absolute; right: 26px; top: 178px; font: 600 22px/1.55 var(--al-serif); letter-spacing: .06em; color: #3f4d24; text-align: right; }
+.cv .cv-pl { position: absolute; width: 440px; right: -150px; bottom: -110px; }
+/* 一周食单 */
+.wk7 h2 { position: absolute; left: 24px; top: 26px; font-size: 34px; }
+.al-list { list-style: none; margin: 0; padding: 0; position: absolute; left: 20px; right: 20px; top: 96px; bottom: 20px; overflow: hidden; display: flex; flex-direction: column; gap: 10px; }
+.al-list li { display: flex; align-items: center; gap: 12px; }
+.al-wd { flex: none; width: 3.2em; font-size: 14px; color: var(--al-mut); }
+.al-sm { flex: none; width: 58px; height: 58px; border-radius: 50%; object-fit: cover; filter: drop-shadow(3px 6px 6px #5a3a1a40); font-size: 20px !important; }
+.al-list b { font: 700 17px/1.35 var(--al-serif); }
+/* 一天一页 */
+.dy .dy-pl { position: absolute; width: 420px; left: -60px; top: -40px; }
+.dy.alt .dy-pl { left: auto; right: -110px; top: 20px; }
+.dy .tx { position: absolute; left: 24px; right: 24px; bottom: 36px; }
+.dy.alt .tx { text-align: right; }
+.dy h2 { font-size: 36px; line-height: 1.25; margin-top: 4px; }
+/* 封底 */
+.pg.dk { background: #2b2420; color: #f6ead2; }
+.pg.bk { background: #3f4d2a; text-align: center; }
+.bk .ft { position: absolute; left: 0; right: 0; bottom: 34px; padding: 0 20px; }
+.bk h2 { font-size: 38px; }
+.bk p { margin: 6px 0 18px; color: #dcd5b4; }
+@media (prefers-reduced-motion: reduce) { .pg { transition: opacity .2s; } .pg.f { transform: none; } }

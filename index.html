@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="css/app.css" />
     <link rel="stylesheet" href="css/theme-cream.css" />
     <link rel="stylesheet" href="css/home.css" />
+    <link rel="stylesheet" href="css/nav-album.css" />
   </head>
   <body>
     <div class="screen" id="screen">
@@ -261,32 +262,39 @@
         </div>
       </section>
 
-      <!-- 底部导航：哪屏都在 -->
-      <nav class="bottom-nav" aria-label="底部导航">
-        <button type="button" id="nav-today" class="on">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
-          今天
-        </button>
-        <button type="button" id="nav-menu">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>
-          菜谱
-        </button>
-        <button type="button" id="nav-buy">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1.2 12a1 1 0 0 1-1 .9H7.2a1 1 0 0 1-1-.9z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/></svg>
-          买菜
-          <span class="nav-badge" id="buy-badge" hidden></span>
-        </button>
-        <button type="button" id="nav-profile">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
-          我的
+      <!-- ============ 回望：一本能左右翻的周刊（2d 简单版） ============ -->
+      <section class="view" id="view-album" aria-label="回望" hidden>
+        <div class="screen-scroll al-scroll">
+          <div id="album-root"></div>
+        </div>
+      </section>
+
+      <!-- 底部导航（2d，照 mock）：首页、回望、菜谱、买菜，右边一个说话按钮。「我的」从首页右上角头像进 -->
+      <nav class="bottom-nav nv2" aria-label="底部导航">
+        <div class="nv-pill">
+          <button type="button" id="nav-today" class="on" aria-current="page">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.2"/></svg>
+            首页
+          </button>
+          <button type="button" id="nav-album">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="6.5" width="14" height="13" rx="3"/><path d="M8 3.5h9.5a3 3 0 0 1 3 3V15M4 16.5l4-3.6 3.2 2.7 2.4-2 3.6 3"/></svg>
+            回望
+          </button>
+          <button type="button" id="nav-menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C10 4.8 7 4.3 3.5 4.8v13.4C7 17.7 10 18.2 12 20c2-1.8 5-2.3 8.5-1.8V4.8C17 4.3 14 4.8 12 6.5zM12 6.5V20"/></svg>
+            菜谱
+          </button>
+          <button type="button" id="nav-buy">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h16l-1.5 9.2a2 2 0 0 1-2 1.8h-9a2 2 0 0 1-2-1.8zM8 9l3-5M16 9l-3-5"/></svg>
+            买菜
+            <span class="nav-badge" id="buy-badge" hidden></span>
+          </button>
+        </div>
+        <!-- 说话：每个人、每一页都在；点了先听，办之前先给你看要做什么 -->
+        <button class="nv-mic" id="voice-fab" type="button" aria-label="说话：说一句话，帮你办" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
         </button>
       </nav>
-
-      <!-- 语音助手：每个人、每一页都在右下角 -->
-      <button class="voice-fab" id="voice-fab" type="button" aria-label="语音助手：说一句话，帮你办" hidden>
-        <span class="vf-mic" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><rect x="17" y="4" width="14" height="24" rx="7" fill="#7a3b12"/><rect x="20.5" y="8" width="3.5" height="10" rx="1.75" fill="#ffd9a8"/><path d="M10 22a14 14 0 0 0 28 0" stroke="#7a3b12" stroke-width="4.5" stroke-linecap="round"/><path d="M24 36v6M16 44h16" stroke="#7a3b12" stroke-width="4.5" stroke-linecap="round"/></svg></span>
-        <span class="vf-label">语音助手</span>
-      </button>
 
       <input type="file" id="photo-file" accept="image/*" hidden />
       <div class="sheet-wrap" id="sheet-wrap">

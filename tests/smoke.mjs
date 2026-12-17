@@ -460,12 +460,33 @@ const brokenNames = await M.evaluate(() => Object.entries(window.MP_PHOTOS).filt
 check("每张自带照片都有作者和授权", brokenNames.length === 0, brokenNames.join(","));
 check("没有自带照片、也配不出图的菜显示暖色方块（不留破图）", (await M.locator(".menu-row", { hasText: "红烧带鱼" }).locator(".dish-tile").count()) === 1 || "红烧带鱼" in (await M.evaluate(() => window.MP_PHOTOS)));
 
-// 7. 悬浮话筒：妈妈屏各页都可见
-for (const v of ["today", "menu", "buy", "profile"]) {
+// 7. 说话按钮：在底部导航右边，妈妈屏各页都可见（2d）
+for (const v of ["today", "album", "menu", "buy"]) {
   await M.click("#nav-" + v);
-  check("语音助手在妈妈屏「" + v + "」页可见", await M.locator("#voice-fab").isVisible());
+  check("说话按钮在妈妈屏「" + v + "」页可见", await M.locator(".bottom-nav #voice-fab").isVisible());
 }
-check("家里人屏也有语音助手", await C.locator("#voice-fab").isVisible() && /语音助手/.test(await C.locator("#voice-fab").innerText()));
+await M.click("#nav-today"); await M.locator("#home-root .hm-me").click(); await M.waitForTimeout(100);
+check("2d：「我的」从首页右上角头像进，说话按钮也在", await M.locator("#view-profile").isVisible() && await M.locator("#voice-fab").isVisible());
+check("家里人屏也有说话按钮", await C.locator("#voice-fab").isVisible() && /说话/.test(await C.locator("#voice-fab").getAttribute("aria-label")));
+// 2d：底部四个入口：首页、回望、菜谱、买菜（没有「我的」）
+const navTxt = (await M.locator(".bottom-nav .nv-pill button").allInnerTexts()).map((t) => t.replace(/\d+/g, "").trim()); // 买菜上有角标数字
+check("2d：底部四个入口 首页/回望/菜谱/买菜", navTxt.join("/") === "首页/回望/菜谱/买菜", navTxt.join("/"));
+// 2d：回望——封面《家常》，能左右翻，一周食单、一天一页、封底
+await M.evaluate(() => { const f = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }; MPStore.put("dinner:" + f(2), { dishes: ["红烧肉", "番茄炒蛋"] }); MPStore.put("dinner:" + f(1), { dishes: ["莲藕玉米排骨汤"] }); });
+await M.click("#nav-album"); await M.waitForTimeout(200);
+const alPages = await M.locator("#album-mg .pg").count();
+check("2d：回望打开是封面《家常》", /家常/.test(await M.locator("#album-mg .pg.cv h1").innerText()) && (await M.locator("#album-pn").innerText()) === "1");
+check("2d：回望有封面、一周食单、每天一页、封底", alPages >= 5 && /一周食单/.test(await M.locator("#album-mg .wk7").innerText()) && /红烧肉/.test(await M.locator("#album-mg .wk7").innerText()) && /下周，再开饭/.test(await M.locator("#album-mg .bk").innerText()), alPages + " 页");
+check("2d：这周有汤，封面写「宜炖汤」", /宜炖汤/.test(await M.locator("#album-mg .cv .vt1").innerText()));
+await M.locator("#album-mg .nxp").click(); await M.waitForTimeout(150);
+check("2d：点右边翻到下一页", (await M.locator("#album-pn").innerText()) === "2" && (await M.locator("#album-mg .pg.f").count()) === 1);
+await M.locator("#album-mg .nxp").click(); await M.waitForTimeout(150);
+check("2d：一天一页写菜名", /红烧肉/.test(await M.locator("#album-mg .pg").nth(2).innerText()));
+await M.locator("#album-mg .pv").click(); await M.waitForTimeout(150);
+check("2d：点左边翻回上一页", (await M.locator("#album-pn").innerText()) === "2");
+await M.screenshot({ path: `${SHOTS}/22-album.png` });
+await M.click("#nav-album"); await M.click("#nav-today"); await M.click("#nav-album"); await M.waitForTimeout(100);
+check("2d：再进回望从封面开始", (await M.locator("#album-pn").innerText()) === "1");
 
 // 6. 买菜：「自己加的」默认折起；Weee 按钮 44px、16.5px、橙色
 await M.click("#nav-buy");
@@ -694,8 +715,8 @@ await M.locator(".menu-row", { hasText: "生煎包" }).locator(".stock-btn").cli
 check("妈妈点「又有了」就恢复", !/吃完了，等再买/.test(await M.locator(".menu-row", { hasText: "生煎包" }).innerText()));
 await M.locator("#menu-tabs button", { hasText: "晚饭" }).click(); await C.locator("#menu-tabs button", { hasText: "晚饭" }).click();
 await toWeek(M); await toWeek(C);
-// 我的：换人、反馈
-await M.click("#nav-profile");
+// 我的：换人、反馈（2d 起从首页右上角头像进）
+await M.click("#nav-today"); await M.locator("#home-root .hm-me").click(); await M.waitForTimeout(100);
 await M.locator("#notify-sec .sheet-cta").click();
 await M.waitForTimeout(600);
 check("打开通知：手机订阅交给后台（记着是妈妈）", pushSubs.some((p) => p.who === "mom" && p.enable === true && /push.example/.test(p.sub.endpoint)), JSON.stringify(pushSubs).slice(0, 160));
