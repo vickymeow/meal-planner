@@ -182,6 +182,11 @@
   function guestCount(date) { return guests(date).reduce(function (s, g) { return s + (g.count || 1); }, 0); }
   function guestText(date) { return guests(date).map(function (g) { return g.label + " " + g.count + "位"; }).join("、"); }
   function totalPeople(date) { return homePeople(date).length + guestCount(date); }
+  function peopleText(date) {
+    var away = D.PEOPLE.filter(function (p) { return !isHome(date, p.id); }), gc = guestCount(date);
+    if (!away.length && !gc) return "按平时 " + D.PEOPLE.length + " 人，还没人改";
+    return "预计 " + totalPeople(date) + " 人" + (away.length ? "，" + away.map(function (p) { return p.name; }).join("、") + "不在" : "") + (gc ? "，客人 " + gc + " 位" : "");
+  }
   // 早饭可以点好几样：存成 { dishes: [...], dish: 第一样 }（dish 留着给旧版本看）
   function bfPicks(date, pid) { var b = S.get("bf:" + date + ":" + pid); if (!b) return []; return (b.dishes && b.dishes.length) ? b.dishes.slice() : (b.dish ? [b.dish] : []); }
   function bfPick(date, pid) { var l = bfPicks(date, pid); return l.length ? l.join("、") : null; }
@@ -859,7 +864,7 @@
         card.appendChild(row);
       });
       var gc = guestCount(id);
-      card.appendChild(el("div", "plan-serves", "给 " + totalPeople(id) + " 个人吃" + (gc ? "（含客人 " + gc + " 位）" : "")));
+      card.appendChild(el("div", "plan-serves", peopleText(id)));
       card.appendChild(btn("add-dish", "＋ 再加一道", function () { openDinnerPicker(null); }));
       card.appendChild(btn("random-btn", "🎲 随便，再来一道", function () { randomDish(id); }));
     }
@@ -930,7 +935,12 @@
     if (ws.length) {
       rest.appendChild(el("h4", null, "从「最近想吃」里挑"));
       var g1 = el("div", "pick-grid");
-      ws.forEach(function (w) { var c = craveOf(w.level); g1.appendChild(pickCard(w.dish, pname(w.person) + "想吃 · " + c.emoji + " " + c.label, function () { choose(w.dish); })); });
+      ws.filter(function (w, i) { return ws.findIndex(function (x) { return x.dish === w.dish; }) === i; }).forEach(function (w) {
+        var same = ws.filter(function (x) { return x.dish === w.dish; });
+        var who = same.map(function (x) { return pname(x.person); }).filter(function (n, i, a) { return a.indexOf(n) === i; }).join("、");
+        var c = craveOf(same.reduce(function (m, x) { return Math.max(m, x.level || 1); }, 1));
+        g1.appendChild(pickCard(w.dish, who + "想吃 · " + c.emoji + " " + c.label, function () { choose(w.dish); }));
+      });
       rest.appendChild(g1);
     }
     rest.appendChild(el("h4", null, "从菜谱里挑"));
@@ -961,6 +971,16 @@
     if (!reading) $("read-btn").textContent = "🔊 把" + dayName(id) + "的安排读给我听";
     prepareTts();
     var box = $("morning"); box.innerHTML = "";
+    if (id === tomorrowIso() && new Date().getHours() >= CUTOFF_HOUR && dinner(id).length) {
+      var preps = dinner(id).map(function (n) { var x = dish(n); return x && x.prep ? n + "：" + x.prep : ""; }).filter(Boolean);
+      var tag = dayName(id) + "晚饭·", miss = collectBuy().filter(function (it) { return !it.pantry && !boughtRecently(it.name) && !noNeed(it.name) && it.srcs.some(function (s) { return s.indexOf(tag) === 0; }); });
+      if (preps.length || miss.length) {
+        var tn = el("div", "m-card tonight-prep", '<div class="plan-meal">今晚先备</div>');
+        preps.forEach(function (t) { tn.appendChild(el("div", "tp-line", "⏰ " + esc(t))); });
+        if (miss.length) tn.appendChild(btn("tp-line tp-buy", "还差 " + miss.length + " 样没买：" + miss.slice(0, 5).map(function (it) { return it.name; }).join("、") + (miss.length > 5 ? "…" : "") + " ›", function () { $("nav-buy").click(); }));
+        box.appendChild(tn);
+      }
+    }
     var bfCard = el("div", "m-card", '<div class="plan-meal">早饭 · 热一下就行</div>');
     var bfs = bfList(id).filter(function (it) { return it.kind !== "skip"; });
     if (!bfs.length) bfCard.appendChild(el("div", "m-empty", dayName(id) + "不用做早饭。"));
@@ -993,7 +1013,7 @@
       var key = "dn:" + name, done = !!S.get("done:" + id + ":" + key);
       var wrap = el("div", "m-dish" + (done ? " done" : ""),
         dishMedia(name, "hero") + '<div class="m-name">' + esc(name) + "</div>" +
-        '<div class="m-serves">' + totalPeople(id) + " 个人吃" + (guestCount(id) ? "（含客人 " + guestCount(id) + " 位）" : "") + "</div>" + noteTagHTML(wishNotes(name)));
+        '<div class="m-serves">' + esc(peopleText(id)) + "</div>" + noteTagHTML(wishNotes(name)));
       dishClickRow(wrap, name);
       wrap.appendChild(btn("done-btn", done ? "✓ 做好了" : "做好了", function () { if (!done) finishDish(id, key, name); }));
       dnCard.appendChild(wrap);
@@ -1456,7 +1476,7 @@
     var id = ui.famDay, di = dayInfo(id);
     dayStrip($("fam-day-strip"), id, function (x) { ui.famDay = x; renderFamilyToday(); }, cookDays());
     var box = $("fam-today-menu"); box.innerHTML = "";
-    var card = el("div", "tonight-card", '<div class="plan-meal">' + esc(di.md + " " + di.weekday + (di.rel ? "（" + di.rel + "）" : "")) + " · 晚饭 · " + totalPeople(id) + " 个人吃" + (guestCount(id) ? "（含客人 " + guestCount(id) + " 位）" : "") + "</div>");
+    var card = el("div", "tonight-card", '<div class="plan-meal">' + esc(di.md + " " + di.weekday + (di.rel ? "（" + di.rel + "）" : "")) + " · 晚饭 · " + esc(peopleText(id)) + "</div>");
     var dn = dinner(id);
     if (!dn.length) card.appendChild(el("div", null, '<div style="font-size:17px;color:#8a7967">妈妈还没定这天的晚饭。</div>'));
     dn.forEach(function (name) {
@@ -2148,11 +2168,22 @@
     });
     return order.map(function (n) {
       var m = map[n];
-      var uniq = m.qtys.filter(function (q, i) { return m.qtys.indexOf(q) === i; });
-      var qty = uniq.length ? uniq.join(" + ") : "";
+      var qty = sumQty(m.qtys);
       if (m.srcs.length > 1) qty = (qty ? qty + " " : "") + "（用 " + m.srcs.length + " 次）";
       return { name: n, qty: qty || "适量", srcs: m.srcs, pantry: PANTRY.test(n) };
     }).sort(function (a, b) { return (a.pantry ? 1 : 0) - (b.pantry ? 1 : 0); });
+  }
+  // 「3 个」「3 个」→「6 个」；单位不同的分开写：「1 盒 + 200 克」；写不出数的（适量、少许）原样留着
+  function sumQty(qtys) {
+    var byUnit = {}, units = [], other = [];
+    qtys.forEach(function (q) {
+      var m = String(q).match(/^\s*(\d+(?:\.\d+)?)\s*(\S*)\s*$/);
+      if (!m) { if (other.indexOf(q) === -1) other.push(q); return; }
+      var u = m[2];
+      if (!(u in byUnit)) { byUnit[u] = 0; units.push(u); }
+      byUnit[u] += +m[1];
+    });
+    return units.map(function (u) { var n = Math.round(byUnit[u] * 100) / 100; return n + (u ? " " + u : ""); }).concat(other).join(" + ");
   }
   function recentMark(key) {
     var b = S.get(key);
@@ -2169,12 +2200,12 @@
     var row = el("div", "buy-row" + (bought ? " bought" : "") + (skipped ? " skipped" : ""),
       '<span class="b-info"><span class="b-name">' + esc(name) + ' <span class="b-qty">' + esc(qty) + "</span></span>" +
       '<span class="b-src">' + esc(src) + "</span>" + weeeLink(name) + "</span>" +
-      '<span class="b-side"><span class="b-state">' + (skipped ? "不用买" : bought ? "✓ 买好了" : "还没买") + "</span></span>");
-    row.setAttribute("role", "button"); row.tabIndex = 0;
-    row.setAttribute("aria-label", name + (bought ? "，已买，点一下改回还没买" : "，还没买，点一下标成买好了"));
-    function go(e) { if (e.target.closest && (e.target.closest("a") || e.target.closest("button"))) return; onToggle(); }
-    row.addEventListener("click", go);
-    row.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(e); } });
+      '<span class="b-side"></span>');
+    var st = btn("b-state", skipped ? "不用买" : bought ? "✓ 买好了" : "还没买", function () { if (!skipped) onToggle(); },
+      name + (skipped ? "，不用买" : bought ? "，已买，点一下改回还没买" : "，还没买，点一下标成买好了"));
+    if (skipped) st.disabled = true;
+    st.setAttribute("aria-pressed", String(!!bought));
+    row.querySelector(".b-side").appendChild(st);
     if (extra) row.querySelector(".b-side").appendChild(extra);
     return row;
   }
