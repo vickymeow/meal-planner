@@ -131,11 +131,34 @@ async function phone(me, tz) {
   await page.waitForTimeout(600);
   return { page, errors, ctx };
 }
+// 2b 起打开 App 先到新首页；旧的「定一周 / 照着做」「我的安排 / 本周菜单」从首页链接进去
+async function toWeek(p) {
+  await p.click("#nav-today"); await p.waitForTimeout(120);
+  await p.locator("#home-plan, #home-week").first().click(); await p.waitForTimeout(150);
+}
 const syncBoth = async (...pages) => { for (const p of pages) await p.evaluate(() => MPStore.syncNow()); for (const p of pages) await p.evaluate(() => MPStore.syncNow()); await pages[0].waitForTimeout(200); };
 
 const mom = await phone("mom");
 const chen = await phone("chen");
 const M = mom.page, C = chen.page;
+
+// 0. 新首页（2b）：打开 App 先到首页，一次只讲一天
+check("妈妈打开 App 先到新首页", await M.locator("#view-home").isVisible() && !(await M.locator("#view-today").isVisible()));
+check("家里人打开 App 也先到新首页", await C.locator("#view-home").isVisible() && !(await C.locator("#view-family").isVisible()));
+check("首页顶上一排日子（7 天）+ 自己头像", (await M.locator("#home-root .hm-days button").count()) === 7 && await M.locator("#home-root .hm-me").isVisible());
+check("白天打开首页默认看今天", /今天|今晚/.test(await M.locator("#home-root .hm-days button.on").innerText()), await M.locator("#home-root .hm-days button.on").innerText());
+check("首页竖排标题是 一味/两味/三味/留白/趁热 之一", /一味|两味|三味|留白|趁热/.test(await M.locator("#home-root .hm-vt").innerText()), (await M.locator("#home-root .hm-vt").innerText()).replace(/\n/g, ""));
+check("首页有日期全写（几月几 周几）", /[一二三四五六七八九十]+月.*周./.test(await M.locator("#home-root .hm-su").innerText()), await M.locator("#home-root .hm-su").innerText());
+const hmHd = await M.locator("#home-root .hm-hd").allInnerTexts();
+check("首页栏目有 谁来吃 / 近况", hmHd.includes("谁来吃") && hmHd.includes("近况"), hmHd.join("、"));
+check("妈妈首页有「定一周」「照着做」两个入口", await M.locator("#home-plan").isVisible() && await M.locator("#home-cook").isVisible());
+check("家里人首页有「我的安排 / 本周菜单」入口，没有妈妈那两个", await C.locator("#home-week").isVisible() && (await C.locator("#home-plan, #home-cook").count()) === 0);
+check("首页暖心话：妈妈和家里人各一套", (await M.locator("#home-root .hm-wm b").innerText()) !== "" && (await C.locator("#home-root .hm-wm b").innerText()) !== "");
+await M.locator("#home-root .hm-days button").nth(1).click(); await M.waitForTimeout(100);
+check("点日子换到那一天", /明/.test(await M.locator("#home-root .hm-days button.on").innerText()));
+await M.locator("#home-root .hm-days button").nth(0).click(); await M.waitForTimeout(100);
+await M.click("#home-plan"); await M.waitForTimeout(150);
+await C.click("#home-week"); await C.waitForTimeout(150);
 
 // 1. 妈妈屏顶部两个大按钮，手动切换
 check("妈妈屏有「定计划 / 照着做」两个按钮", (await M.locator("#tab-plan").isVisible()) && (await M.locator("#tab-cook").isVisible()));
@@ -251,10 +274,14 @@ await C.locator(".sheet .sheet-cta").click();
 await C.waitForTimeout(150);
 check("已经点的菜能回头改备注", /少放糖多点肉/.test(await C.locator("#fam-wishes").innerText()));
 await C.locator("#fam-wishes").scrollIntoViewIfNeeded(); await C.screenshot({ path: `${SHOTS}/02e-wish-note-edit.png` });
-// 加客人：默认折叠，展开默认选周六
+// 加客人：2b 起在首页「谁来吃」里；默认折叠，展开默认选周六
+await C.click("#nav-today"); await C.waitForTimeout(150);
+check("「有客来」在首页「谁来吃」里", await C.locator("#home-root #hm-guest-slot #guest-fold-btn").isVisible());
 check("加客人默认折叠", !(await C.locator("#guest-body").isVisible()));
+const satIdx = await C.evaluate(() => { for (let i = 0; i < 7; i++) { const d = new Date(); d.setDate(d.getDate() + i); if (d.getDay() === 6) return i; } return 1; });
+await C.locator("#home-root .hm-days button").nth(satIdx).click(); await C.waitForTimeout(120);
 await C.click("#guest-fold-btn");
-check("展开后默认选周六", /周六/.test(await C.locator("#guest-day-row .g-day-btn.on").innerText()));
+check("首页看周六时点「有客来」，默认就是周六", /周六/.test(await C.locator("#guest-day-row .g-day-btn.on").innerText()));
 await C.fill("#guest-name", "姑姑一家");
 await C.click("#guest-add-btn");
 await C.screenshot({ path: `${SHOTS}/02-family.png` });
@@ -426,7 +453,7 @@ await M.locator("#buy-list .weee-link").first().scrollIntoViewIfNeeded();
 await M.screenshot({ path: `${SHOTS}/06-buy-weee.png` });
 
 // 8. 底部只有一个「家里动态」（每屏一处，在最下面）
-await M.click("#nav-today");
+await toWeek(M);
 check("妈妈屏只有一个「家里动态」", (await M.locator("#view-today .activity-lite").count()) === 1);
 const order = await M.evaluate(() => { const secs = [...document.querySelectorAll("#view-today .sec")]; return secs.findIndex((s) => s.classList.contains("activity-lite")) >= secs.length - 2; });
 check("「家里动态」在页面最下面", order);
@@ -568,7 +595,7 @@ await M.click("#custom-add-btn");
 await M.waitForSelector(".sheet .vp-item");
 check("买菜那格写了一句话也听懂", /后天晚饭做「番茄炒蛋」/.test(await M.locator(".sheet .vp-item").first().innerText()) && !/后天晚饭/.test(await M.locator("#custom-list").innerText()));
 await M.locator(".sheet .sheet-close").last().click();
-await M.click("#nav-today");
+await toWeek(M);
 
 // 9. 全中文；没有中英文混写（菜名、人名 Vicky 和品牌名 Weee 除外）
 const visible = await M.locator("body").innerText();
@@ -576,10 +603,10 @@ const eng = (visible.match(/[A-Za-z]{2,}/g) || []).filter((w) => !["Vicky", "Wee
 check("界面没有英文混写", eng.length === 0, eng.join(","));
 
 // 通知：首页有提示条；「我的」里能打开
-await M.click("#nav-today"); await M.waitForTimeout(150);
+await toWeek(M); await M.waitForTimeout(150);
 check("首页有「打开通知」提示条（说清楚通知什么）", await M.locator("#view-today .notify-banner").isVisible() && /有人点|家里人点/.test(await M.locator("#view-today .notify-banner").innerText()));
 // 想吃新的早饭：家里还没有的 → 进「大家最近想吃」→ 妈妈标「家里有了」→ 进菜谱 → 妈妈标「吃完了」
-await C.click("#nav-today"); await C.click("#dtab-order"); await C.waitForTimeout(150);
+await toWeek(C); await C.click("#dtab-order"); await C.waitForTimeout(150);
 if (!(await C.locator("#fam-breakfast").isVisible())) await C.click("#fam-bf-toggle");
 await C.locator("#fam-breakfast .d-row").nth(3).locator("button").click();
 check("点早饭最下面是「想吃新的早饭」，不再直接写进那天", await C.locator(".sheet .bf-new-btn").isVisible() && !/写下来/.test(await C.locator(".sheet").innerText()));
@@ -588,7 +615,7 @@ await C.fill("#bf-wish-input", "生煎包");
 await C.locator(".sheet .sheet-cta").click(); await C.waitForTimeout(200);
 await syncBoth(C, M);
 check("新早饭不定进哪天，也还不在早饭菜谱里", !/生煎包/.test(await C.locator("#fam-breakfast").innerText()) && db.get("dish:生煎包").data.stock === "wish");
-await M.click("#nav-today"); await M.click("#tab-plan"); await M.waitForTimeout(150);
+await toWeek(M); await M.click("#tab-plan"); await M.waitForTimeout(150);
 const bfChip = M.locator("#wishes .chip", { hasText: "生煎包" });
 check("妈妈在「大家最近想吃」里看到生煎包，带早饭标记", /🌅 早饭/.test(await bfChip.innerText()));
 await bfChip.click();
@@ -615,7 +642,7 @@ check("「吃完了」按钮只有妈妈有", (await C.locator(".stock-btn").cou
 await M.locator(".menu-row", { hasText: "生煎包" }).locator(".stock-btn").click(); await M.waitForTimeout(150);
 check("妈妈点「又有了」就恢复", !/吃完了，等再买/.test(await M.locator(".menu-row", { hasText: "生煎包" }).innerText()));
 await M.locator("#menu-tabs button", { hasText: "晚饭" }).click(); await C.locator("#menu-tabs button", { hasText: "晚饭" }).click();
-await M.click("#nav-today"); await C.click("#nav-today");
+await toWeek(M); await toWeek(C);
 // 我的：换人、反馈
 await M.click("#nav-profile");
 await M.locator("#notify-sec .sheet-cta").click();
@@ -634,6 +661,7 @@ check("反馈不留在 App 里给家里人看", (await M.locator(".fb-list, .fb-
 
 // 刷新后数据还在（不是 demo，不会恢复原样）
 await M.reload(); await M.waitForTimeout(500);
+await toWeek(M); await M.click("#tab-plan"); await M.waitForTimeout(100);
 await M.locator("#day-strip .day-chip").nth(0).click();
 check("刷新后计划还在", /红烧肉/.test(await M.locator("#dinner-plan").innerText()));
 
@@ -691,6 +719,8 @@ await C.screenshot({ path: `${SHOTS}/09b-recipe-ai-photo.png` });
 await C.evaluate(() => { document.querySelector("#sheet-wrap")?.classList.remove("open"); });
 // 晚上 7 点以后：照着做、本周菜单都从明天开始
 const night = await phone("mom", NIGHT_TZ);
+check("晚上 7 点后打开首页，先看明天", /明/.test(await night.page.locator("#home-root .hm-days button.on").innerText()), await night.page.locator("#home-root .hm-days button.on").innerText());
+await toWeek(night.page);
 await night.page.click("#tab-cook");
 await night.page.waitForTimeout(200);
 const firstChip = await night.page.locator("#cook-strip .day-chip").first().innerText();
@@ -710,10 +740,12 @@ await NP.locator("#tonight-check .tc-yes").click(); await NP.waitForTimeout(250)
 check("点「做了」就不再问", !(await NP.locator("#tonight-check").isVisible()));
 await night.ctx.close();
 const nightFam = await phone("chen", NIGHT_TZ);
+await toWeek(nightFam.page);
 await nightFam.page.click("#dtab-menu"); await nightFam.page.waitForTimeout(150);
 check("晚上 7 点后，本周菜单也从明天开始", /明天/.test(await nightFam.page.locator("#fam-day-strip .day-chip.on").innerText()));
 await nightFam.ctx.close();
 const noonFam = await phone("chen", NOON_TZ);
+await toWeek(noonFam.page);
 await noonFam.page.waitForSelector("#view-family:not([hidden])");
 await noonFam.page.click("#fam-bf-toggle");
 const firstBf = await noonFam.page.locator("#fam-breakfast .d-row").first().innerText();
@@ -722,6 +754,7 @@ check("首页一行一件事：在家吃饭 / 早饭 / 晚饭想吃", /晚饭想
 check("首页这几件事合在一张小卡里", (await noonFam.page.locator("#view-family .sum-card .sum-item").count()) === 3);
 await noonFam.ctx.close();
 const amFam = await phone("chen", DAY_TZ);
+await toWeek(amFam.page);
 await amFam.page.waitForSelector("#view-family:not([hidden])");
 await amFam.page.click("#fam-bf-toggle");
 check("中午以前，我的早饭从今天开始", /今天/.test(await amFam.page.locator("#fam-breakfast .d-row").first().innerText()), DAY_TZ);
@@ -729,7 +762,7 @@ await amFam.page.screenshot({ path: `${SHOTS}/fam-cards.png`, fullPage: false })
 await amFam.ctx.close();
 
 // 第三批反馈：定晚饭能说/写菜名；帮我想新菜先选口味（川菜、粤菜…）
-await M.click("#nav-today"); await M.click("#tab-plan"); await M.waitForTimeout(150);
+await toWeek(M); await M.click("#tab-plan"); await M.waitForTimeout(150);
 await M.locator("#day-strip .day-chip").nth(5).click(); await M.waitForTimeout(100);
 await M.locator("#dinner-plan .plan-empty, #dinner-plan .add-dish").first().click();
 check("定晚饭有说菜名/写菜名的框和话筒", await M.locator(".sheet .name-row .add-input").isVisible() && await M.locator(".sheet .name-row .voice-btn").isVisible());
@@ -764,7 +797,7 @@ check("在定晚饭里挑中的新菜直接定进这天", /水煮牛肉/.test(aw
 await M.waitForTimeout(400);
 check("挑中的新菜，配料做法在后台补上", await M.evaluate(() => { const d = MPStore.get("dish:水煮牛肉"); return !!d && d.ings.includes("牛肉 300克") && d.steps.length === 3; }));
 await M.screenshot({ path: `${SHOTS}/11-mom-add-dish.png` });
-await C.click("#nav-today"); await C.click("#dtab-order"); await C.waitForTimeout(150);
+await toWeek(C); await C.click("#dtab-order"); await C.waitForTimeout(150);
 await C.click("#fam-order-btn");
 check("家里人「晚饭我想吃」里也有帮我想新菜", await C.locator(".sheet .rec-inline").isVisible());
 await C.locator(".sheet .rec-inline").click();
@@ -777,7 +810,7 @@ check("家里人挑中新菜，接着选有多想吃", /干炒牛河/.test(await
 await C.locator(".sheet .crave-btn").first().click(); await C.waitForTimeout(120);
 
 // 晚上看了「明天」，放下手机，过了 1 小时以上再拿起来：回到默认那天，不停在「明天」
-await M.click("#nav-today"); await M.click("#tab-plan"); await M.waitForTimeout(100);
+await toWeek(M); await M.click("#tab-plan"); await M.waitForTimeout(100);
 await M.locator("#day-strip .day-chip").nth(3).click(); await M.waitForTimeout(100);
 await M.evaluate(() => {
   const setHidden = (v) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => v }); document.dispatchEvent(new Event("visibilitychange")); };
@@ -797,7 +830,7 @@ const fishOnly = await M.locator(".sheet .dish-grid-wrap .pick-card .pk-name").a
 check("点「鱼」只剩鱼", fishOnly.length > 0 && fishOnly.every((t) => /鱼/.test(t)), fishOnly.join(" ").replace(/\n/g, " ").slice(0, 80));
 await M.screenshot({ path: `${SHOTS}/13-mom-picker.png` });
 await M.locator(".sheet .sheet-close").last().click();
-await C.click("#nav-today"); await C.click("#dtab-order"); await C.waitForTimeout(150);
+await toWeek(C); await C.click("#dtab-order"); await C.waitForTimeout(150);
 await C.click("#fam-order-btn");
 const firstRowBox = await C.locator(".sheet .name-row").boundingBox(), gridBox = await C.locator(".sheet .dish-grid-wrap").boundingBox();
 check("家里人「晚饭想吃什么」：输入框在最上面，下面有分类", firstRowBox.y < gridBox.y && (await C.locator(".sheet .dish-grid-wrap .filter-chip").count()) >= 3);
@@ -812,7 +845,7 @@ await M.locator("#menu-tabs button", { hasText: "晚饭" }).click(); await M.wai
 check("菜谱里：新加还没吃过的菜标「新」", await M.locator(".menu-row", { hasText: "酸菜鱼" }).locator(".new-tag").count() === 1);
 check("菜谱里：原来就有的菜不标「新」", await M.locator(".menu-row", { hasText: "红烧带鱼" }).locator(".new-tag").count() === 0);
 await M.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 1); const iso = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); MPStore.put("dinner:" + iso, { dishes: ["酸菜鱼"] }); });
-await M.click("#nav-today"); await M.waitForTimeout(1000); await M.click("#nav-menu"); await M.waitForTimeout(150);
+await toWeek(M); await M.waitForTimeout(1000); await M.click("#nav-menu"); await M.waitForTimeout(150);
 await M.locator("#menu-tabs button", { hasText: "晚饭" }).click(); await M.waitForTimeout(150);
 check("定在昨天吃过了，就不再标「新」", await M.locator(".menu-row", { hasText: "酸菜鱼" }).locator(".new-tag").count() === 0);
 check("还没吃过的新菜（定在以后）继续标「新」", await M.locator(".menu-row", { hasText: "黄焖鸡" }).locator(".new-tag").count() === 1);
@@ -836,14 +869,14 @@ check("「下周四晚上吃火鸡」听懂成下周四，不是今天", nextWk.
 await M.locator(".sheet .sheet-cta").click(); await M.waitForTimeout(300);
 check("火鸡定进了下周四", await M.evaluate((d) => { const x = MPStore.get("dinner:" + d); return !!x && x.dishes.includes("火鸡"); }, nextWk.thu), nextWk.thu);
 check("今天没有被排进火鸡", await M.evaluate(() => { const t = new Date(); const d = t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); const x = MPStore.get("dinner:" + d); return !x || !x.dishes.includes("火鸡"); }));
-await M.click("#nav-today"); await M.click("#tab-plan"); await M.waitForTimeout(200);
+await toWeek(M); await M.click("#tab-plan"); await M.waitForTimeout(200);
 const stripTxt = await M.locator("#day-strip .day-grid").innerText();
 check("排到下周四的晚饭，在选日子里看得到（写「下周四」）", nextWk.diff < 7 || (/下周四/.test(stripTxt) && /✓ 已定/.test(stripTxt)), stripTxt.replace(/\n/g, " ").slice(-60));
 await M.locator("#day-strip").screenshot({ path: `${SHOTS}/17-next-week.png` });
 
 // 想吃：妈妈可以点「以后再做」，挪进折起来的小区；点「拿回来」又回来。家里人没有这个按钮
 await syncBoth(C, M);
-await M.click("#nav-today"); await M.click("#tab-plan"); await M.waitForTimeout(200);
+await toWeek(M); await M.click("#tab-plan"); await M.waitForTimeout(200);
 const lw = M.locator("#wishes .wish-row .chip", { hasText: "干炒牛河" });
 check("妈妈的想吃后面有「以后再做」", await lw.locator(".later-btn").count() === 1);
 await lw.locator(".later-btn").click(); await M.waitForTimeout(200);
@@ -852,7 +885,7 @@ await M.locator("#wishes .fold-btn", { hasText: "以后再做" }).click(); await
 check("点开「以后再做」看得到，能拿回来", await M.locator("#wishes .later-chips .chip", { hasText: "干炒牛河" }).locator(".later-btn", { hasText: "拿回来" }).count() === 1);
 await M.locator("#wishes").screenshot({ path: `${SHOTS}/18-later.png` });
 await syncBoth(M, C);
-await C.click("#nav-today"); await C.click("#dtab-order"); await C.waitForTimeout(200);
+await toWeek(C); await C.click("#dtab-order"); await C.waitForTimeout(200);
 check("小陈那边看到自己的想吃写着「以后再做」，没有按钮", /干炒牛河[\s\S]*以后再做/.test(await C.locator("#fam-wishes").innerText()) && await C.locator("#fam-wishes .later-btn").count() === 0);
 await M.locator("#wishes .later-chips .later-btn", { hasText: "拿回来" }).click(); await M.waitForTimeout(200);
 check("拿回来又回到「最近想吃」", await M.locator("#wishes .wish-row .chip", { hasText: "干炒牛河" }).count() === 1 && !/以后再做（/.test(await M.locator("#wishes").innerText()));
@@ -928,7 +961,7 @@ check("回归 ②：撤销那一笔，恢复差 6 个，两笔来源都在", /6 
 await tomato2.locator(".b-state").first().click(); await B1.waitForTimeout(200);
 check("整样一点，所有笔都算买好", /✓ 买好了/.test(await tomato2.innerText()) && (await B1.locator("#buy-list .buy-part.bought").count()) === 2);
 await tomato2.locator(".b-state").first().click(); await B1.waitForTimeout(150);
-await B1.click("#nav-today"); await B1.waitForTimeout(150);
+await toWeek(B1); await B1.waitForTimeout(150);
 await B1.click("#tab-cook"); await B1.waitForTimeout(250);
 const tp = await B1.locator("#morning .tonight-prep").innerText().catch(() => "");
 check("晚上打开照着做，最上面写今晚先备什么、还差几样", /今晚先备/.test(tp) && /番茄提前拿出来/.test(tp) && /还差 \d+ 样没买/.test(tp), tp.replace(/\n/g, " "));
@@ -943,7 +976,7 @@ check("两个人想吃同一道菜，挑菜时只出一张，写上两个人", (
 await B1.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
 // Dot 的回归 ①：明早设成不在家，刷新以后还是不在家，也不会出「选早饭」
 const b1c = await phone("chen", NIGHT_TZ), BC = b1c.page;
-await BC.reload(); await BC.waitForTimeout(500);
+await BC.reload(); await BC.waitForTimeout(500); await toWeek(BC);
 await BC.evaluate(() => MPStore.syncNow()); await BC.waitForTimeout(200);
 await BC.evaluate(() => { const b = document.getElementById("fam-bf-toggle"); if (b && b.getAttribute("aria-expanded") !== "true") b.click(); });
 await BC.waitForTimeout(150);
