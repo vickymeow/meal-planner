@@ -952,6 +952,25 @@ check("回归：明早设成不在家，刷新后还是不在家，没有「选�
 check("第一批测试手机没有脚本报错", b1.errors.length === 0 && b1c.errors.length === 0, b1.errors.concat(b1c.errors).join(" | "));
 await b1.ctx.close(); await b1c.ctx.close();
 
+// —— 第二批 2a：买菜一页两段；Costco 清单（和 Muse 同一份） ——
+await M.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+await M.click("#nav-buy"); await M.waitForTimeout(200);
+check("买菜页分两段：菜单和日常、Costco；没有「这一周每天」", /菜单和日常/.test(await M.locator("#view-buy").innerText()) && await M.locator("#costco-sec").isVisible() && !(await M.locator("#week-list").count()));
+await M.fill("#costco-name", "厨房纸"); await M.fill("#costco-qty", "1 提"); await M.click("#costco-add-btn"); await M.waitForTimeout(150);
+await M.fill("#costco-name", "厨房纸"); await M.click("#costco-add-btn"); await M.waitForTimeout(150);
+check("Costco 加一样；同名没买的不会加第二条", (await M.locator("#costco-list .buy-row", { hasText: "厨房纸" }).count()) === 1 && /妈妈 加的/.test(await M.locator("#costco-list").innerText()));
+await syncBoth(M, C);
+await C.click("#nav-buy"); await C.waitForTimeout(200);
+check("同步：小陈也看到 Costco 的厨房纸", /厨房纸/.test(await C.locator("#costco-list").innerText()));
+await C.locator("#costco-list .buy-row", { hasText: "厨房纸" }).locator(".b-state").click(); await C.waitForTimeout(150);
+await syncBoth(C, M);
+check("小陈勾了买好，妈妈那边也是买好；没被删掉", /买好了/.test(await M.locator("#costco-list .buy-row", { hasText: "厨房纸" }).innerText()));
+const coId = [...db.keys()].find((k) => k.startsWith("co:") && db.get(k).data && db.get(k).data.name === "厨房纸");
+await M.locator("#costco-list .buy-row", { hasText: "厨房纸" }).locator(".custom-del").click(); await M.waitForTimeout(150);
+await syncBoth(M, C);
+check("删掉 Costco 的一样：留删除标记，别的手机也拿掉", !!coId && db.get(coId).deleted === true && !(/厨房纸/.test(await C.locator("#costco-list").innerText())));
+await M.locator("#view-buy").screenshot({ path: `${SHOTS}/21-buy-costco.png` }).catch(() => {});
+
 check("妈妈手机没有脚本报错", mom.errors.length === 0, mom.errors.join(" | "));
 check("小陈手机没有脚本报错", chen.errors.length === 0, chen.errors.join(" | "));
 

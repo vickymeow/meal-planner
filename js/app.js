@@ -2241,9 +2241,20 @@
     toast("加好了：" + name);
     return true;
   }
+  function costcoItems() { return S.list("co:").map(function (x) { return Object.assign({ id: x.id }, x.data); }).sort(function (a, b) { return (a.t || 0) - (b.t || 0); }); }
+  function addCostco(name, qty) {
+    name = trim(name);
+    if (!name) { toast("先写 Costco 要买什么"); return false; }
+    if (costcoItems().some(function (it) { return it.name === name && !it.bought; })) { toast("「" + name + "」已经在 Costco 清单里了"); return false; }
+    S.put("co:" + Date.now() + "-" + rnd(), { name: name, qty: trim(qty) || "", bought: false, by: ui.me, from: "app", t: Date.now() });
+    log("Costco 清单加了：" + name);
+    toast("Costco 加了：" + name + "，Muse 也看得到");
+    return true;
+  }
   function unboughtCount() {
     return collectBuy().filter(function (it) { return !it.pantry && !itemBought(it) && !noNeed(it.name); }).length +
-      customItems().filter(function (it) { return !it.bought; }).length;
+      customItems().filter(function (it) { return !it.bought; }).length +
+      costcoItems().filter(function (it) { return !it.bought; }).length;
   }
   function renderBuy() {
     var items = collectBuy(), custom = customItems();
@@ -2315,22 +2326,20 @@
         });
       }
     });
-    // 这一周每天
-    var wk = $("week-list"); wk.innerHTML = "";
-    days().forEach(function (id) {
-      var d = dayInfo(id);
-      var bf = bfList(id).filter(function (it) { return it.kind !== "skip"; }).map(function (it) { return it.name; });
-      bf = bf.filter(function (n, i) { return bf.indexOf(n) === i; });
-      var dn = dinner(id);
-      var link = function (n) { return n === D.BF_ANY ? "随便" : '<span class="dish-link-txt" data-dish="' + esc(n) + '">' + esc(n) + "</span>" + newTag(n); };
-      wk.appendChild(el("div", "week-row",
-        "<b>" + d.short + " " + d.num + "日</b>" + (d.rel ? "（" + d.rel + "）" : "") + " · " + totalPeople(id) + " 人<br>" +
-        '<span class="w-meal">早饭：' + (bf.length ? bf.map(link).join("、") : "不用做") + "</span><br>" +
-        (dn.length ? '<span class="w-meal">晚饭：' + dn.map(link).join("、") + "</span>" : '<span class="w-none">晚饭还没定</span>') +
-        (guestCount(id) ? '<br><span class="w-meal">🎉 客人：' + esc(guestText(id)) + "</span>" : "")));
+    // Costco：和 Muse 同一份
+    var cb = $("costco-list"); cb.innerHTML = "";
+    var co = costcoItems();
+    if (!co.length) cb.appendChild(el("div", "wish-none", "Costco 清单是空的。"));
+    co.forEach(function (it) {
+      var del = btn("custom-del", "删掉", function (e) { e.stopPropagation(); S.del(it.id); toast("删掉了：" + it.name); }, "从 Costco 清单删掉" + it.name);
+      var row = buyRow(it.name, it.qty, (it.from === "muse" ? "Muse" : pname(it.by)) + " 加的", it.bought, function () {
+        var d = Object.assign({}, it); delete d.id; d.bought = !it.bought; d.boughtAt = d.bought ? Date.now() : 0;
+        S.put(it.id, d);
+      }, del);
+      var wl = row.querySelector(".weee-link"); if (wl) wl.remove();
+      cb.appendChild(row);
     });
   }
-  $("week-list").addEventListener("click", function (e) { var t = e.target; if (t && t.classList && t.classList.contains("dish-link-txt")) openRecipe(t.getAttribute("data-dish")); });
   $("buy-toggle").addEventListener("click", function () { ui.buyOpen = !ui.buyOpen; renderBuy(); });
   $("custom-toggle").addEventListener("click", function () {
     ui.customOpen = !ui.customOpen;
@@ -2344,6 +2353,12 @@
     var n = $("custom-name"), q = $("custom-qty");
     if (routeIfSentence(n.value)) { n.value = ""; return; }
     if (addCustom(n.value, q.value)) { n.value = ""; q.value = ""; } else n.focus();
+  });
+  $("costco-voice").innerHTML = MIC_SVG;
+  $("costco-voice").addEventListener("click", function () { startVoice($("costco-name")); });
+  $("costco-add-btn").addEventListener("click", function () {
+    var n = $("costco-name"), q = $("costco-qty");
+    if (addCostco(n.value, q.value)) { n.value = ""; q.value = ""; } else n.focus();
   });
   $("staple-add-btn").addEventListener("click", function () {
     var inp = $("staple-input"), name = trim(inp.value);

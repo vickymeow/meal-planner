@@ -183,13 +183,17 @@
           <div class="day-head">
             <div class="day-when">买菜</div>
             <div class="day-date" style="font-size:27px">这一周要买的</div>
-            <div class="day-note">买到了点一下，就划掉。</div>
+            <div class="day-note">买到了，点右边的按钮。</div>
           </div>
           <div class="sec" style="margin-top:20px">
             <div class="buy-sum" id="buy-sum"></div>
           </div>
-          <div class="sec card-sec acc-gold">
-            <h2 class="sec-title"><span class="sec-ic" aria-hidden="true">🥛</span>自己加的</h2>
+          <div class="sec card-sec acc-green">
+            <h2 class="sec-title"><span class="sec-ic" aria-hidden="true">🥬</span>菜单和日常</h2>
+            <div class="day-note" style="margin:-4px 0 10px">做菜要用的会自动出来；去 Weee 点橙色按钮</div>
+            <button type="button" class="fold-btn" id="buy-toggle" aria-expanded="true" aria-controls="buy-list"></button>
+            <div id="buy-list"></div>
+            <div id="custom-list"></div>
             <button type="button" class="fold-btn" id="custom-toggle" aria-expanded="false" aria-controls="custom-body"></button>
             <div id="custom-body" hidden>
               <div style="font-size:15.5px;font-weight:800;color:#5d4f3f;margin-bottom:8px">常买，点一下就加：</div>
@@ -209,16 +213,21 @@
                 <button class="sheet-cta" id="custom-add-btn" type="button" style="background:#2e7d5b">＋ 加到清单里</button>
               </div>
             </div>
-            <div id="custom-list"></div>
           </div>
-          <div class="sec card-sec acc-green">
-            <h2 class="sec-title"><span class="sec-ic" aria-hidden="true">🥬</span>做菜要买的</h2>
-            <button type="button" class="fold-btn" id="buy-toggle" aria-expanded="true" aria-controls="buy-list"></button>
-            <div id="buy-list"></div>
-          </div>
-          <div class="sec card-sec acc-blue">
-            <h2 class="sec-title"><span class="sec-ic" aria-hidden="true">📅</span>这一周每天做什么</h2>
-            <div id="week-list"></div>
+          <div class="sec card-sec acc-blue" id="costco-sec">
+            <h2 class="sec-title"><span class="sec-ic" aria-hidden="true">📦</span>Costco</h2>
+            <div class="day-note" style="margin:-4px 0 10px">和家里的 Muse 同一份</div>
+            <div id="costco-list"></div>
+            <div class="custom-box" style="margin-top:12px">
+              <label for="costco-name">Costco 还要买</label>
+              <div class="name-row">
+                <input class="add-input" id="costco-name" type="text" placeholder="比如：厨房纸" aria-label="Costco 要买的东西" />
+                <button class="voice-btn" id="costco-voice" type="button" aria-label="说话输入 Costco 要买的东西"></button>
+              </div>
+              <label for="costco-qty">买多少</label>
+              <input class="add-input" id="costco-qty" type="text" placeholder="比如：1 提" aria-label="Costco 份量" />
+              <button class="sheet-cta" id="costco-add-btn" type="button" style="background:#2f5f8f;color:#fff">＋ 加到 Costco 清单</button>
+            </div>
           </div>
         </div>
       </section>
