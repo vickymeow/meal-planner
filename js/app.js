@@ -183,10 +183,12 @@
   function guestCount(date) { return guests(date).reduce(function (s, g) { return s + (g.count || 1); }, 0); }
   function guestText(date) { return guests(date).map(function (g) { return g.label + " " + g.count + "位"; }).join("、"); }
   function totalPeople(date) { return homePeople(date).length + guestCount(date); }
+  // 人数照 mock 写中文：按平时四人、预计五人
+  function cnPeople(n) { var c = "零一二三四五六七八九十"; return n <= 10 ? c[n] : n < 20 ? "十" + (n % 10 ? c[n % 10] : "") : String(n); }
   function peopleText(date) {
     var away = D.PEOPLE.filter(function (p) { return !isHome(date, p.id); }), gc = guestCount(date);
-    if (!away.length && !gc) return "按平时 " + D.PEOPLE.length + " 人，还没人改";
-    return "预计 " + totalPeople(date) + " 人" + (away.length ? "，" + away.map(function (p) { return p.name; }).join("、") + "不在" : "") + (gc ? "，客人 " + gc + " 位" : "");
+    if (!away.length && !gc) return "按平时" + cnPeople(D.PEOPLE.length) + "人，还没人改";
+    return "预计" + cnPeople(totalPeople(date)) + "人" + (away.length ? "，" + away.map(function (p) { return p.name; }).join("、") + "不在" : "") + (gc ? "，客人 " + gc + " 位" : "");
   }
   // 早饭可以点好几样：存成 { dishes: [...], dish: 第一样 }（dish 留着给旧版本看）
   function bfPicks(date, pid) { var b = S.get("bf:" + date + ":" + pid); if (!b) return []; return (b.dishes && b.dishes.length) ? b.dishes.slice() : (b.dish ? [b.dish] : []); }
@@ -1511,6 +1513,7 @@
   function firstSaturday() { var ds = days(); for (var i = 0; i < ds.length; i++) if (fromIso(ds[i]).getDay() === 6) return ds[i]; return ds[1]; }
   function setGuestOpen(open) {
     ui.guestOpen = !!open;
+    if (!open && ui.guestEditId) { ui.guestEditId = null; $("guest-name").value = ""; }
     if (open && (!ui.guestDay || days().indexOf(ui.guestDay) === -1)) ui.guestDay = firstSaturday();
     $("guest-body").hidden = !open;
     var b = $("guest-fold-btn");
@@ -1525,6 +1528,8 @@
     var note = $("guest-collapsed-note");
     note.hidden = ui.guestOpen || !list.length;
     note.innerHTML = list.length ? "🎉 <b>已加：</b>" + list.map(function (g) { return esc(dayInfo(g.date).short + " " + g.label + " " + g.count + " 位"); }).join("；") : "";
+    if (ui.guestEditId && !S.get(ui.guestEditId)) ui.guestEditId = null; // 别的手机取消了
+    $("guest-add-btn").textContent = ui.guestEditId ? "保存修改" : "＋ 加上客人";
     if (!ui.guestOpen) return;
     var dr = $("guest-day-row"); dr.innerHTML = "";
     days().forEach(function (id) {
@@ -1542,19 +1547,38 @@
     if (!list.length) { lb.appendChild(el("div", "guest-none", "最近没有客人。")); return; }
     list.forEach(function (g) {
       var d = dayInfo(g.date);
-      var row = el("div", "guest-item-row", '<span aria-hidden="true" style="font-size:24px">🎉</span><span class="gi-main">' + esc(g.label) + " · " + g.count + " 位<small>" + d.short + " " + d.md + (g.by ? " · " + esc(pname(g.by)) + "加的" : "") + "</small></span>");
+      var row = el("div", "guest-item-row" + (ui.guestEditId === g.id ? " editing" : ""), '<span aria-hidden="true" style="font-size:24px">🎉</span><span class="gi-main">' + esc(g.label) + " · " + g.count + " 位<small>" + d.short + " " + d.md + (g.by ? " · " + esc(pname(g.by)) + "加的" : "") + "</small></span>");
+      row.appendChild(btn("mini-btn g-edit", "改", function () { editGuest(g.id); }, "改客人" + g.label));
       row.appendChild(btn("custom-del", "取消", function () {
+        if (ui.guestEditId === g.id) { ui.guestEditId = null; $("guest-name").value = ""; }
         S.del(g.id); log("取消了" + dayName(g.date) + "的客人：" + g.label);
         toast("取消了：" + g.label);
       }, "取消客人" + g.label));
       lb.appendChild(row);
     });
   }
+  // 改客人：把原来的哪天、名字、几位填回去，按钮变「保存修改」，存回同一条
+  function editGuest(gid) {
+    var g = S.get(gid); if (!g) return;
+    ui.guestEditId = gid; ui.guestDay = g.date; ui.guestCount = g.count || 1;
+    $("guest-name").value = g.label || "";
+    if (!ui.guestOpen) setGuestOpen(true); else renderGuests();
+    try { $("guest-name").focus(); } catch (e) {}
+  }
   $("guest-fold-btn").addEventListener("click", function () { setGuestOpen(!ui.guestOpen); });
   $("guest-add-btn").addEventListener("click", function () {
     var inp = $("guest-name"), label = trim(inp.value);
     if (!label) { toast("先写客人是谁"); inp.focus(); return; }
     var id = ui.guestDay || firstSaturday();
+    var old = ui.guestEditId && S.get(ui.guestEditId);
+    if (old) {
+      S.put(ui.guestEditId, Object.assign({}, old, { date: id, label: label, count: ui.guestCount }));
+      ui.guestEditId = null; inp.value = "";
+      log("改了客人：" + dayName(id) + " " + label + " " + ui.guestCount + "位");
+      toast("改好了：" + dayName(id) + " " + label + " " + ui.guestCount + " 位");
+      renderGuests();
+      return;
+    }
     S.put("guest:" + Date.now() + "-" + rnd(), { date: id, label: label, count: ui.guestCount, by: ui.me });
     log("加了客人：" + dayName(id) + " " + label + " " + ui.guestCount + "位");
     inp.value = "";
@@ -1616,7 +1640,7 @@
       var p = person(pid);
       return '<span class="hm-whob' + (off ? " off" : "") + '">' + avatarHTML(p, "hm-sav") + esc(pid === ui.me ? "我" : p.name) + (note ? "<em>" + esc(note) + "</em>" : "") + "</span>";
     }
-    var h = '<section class="hm-cd hm-bf"><h2 class="hm-hd">' + esc(dayName(id)) + "的早点<span>" + Object.keys(eat).length + " 人</span></h2>";
+    var h = '<section class="hm-cd hm-bf"><h2 class="hm-hd">' + esc(dayName(id)) + "的早点<span>" + cnPeople(Object.keys(eat).length) + "人</span></h2>";
     h += groups.map(function (g) {
       return '<div class="hm-bl">' + (g.any ? '<div class="dish-tile hm-bl-pl" aria-hidden="true">随</div>' : '<button type="button" class="hm-bl-pic" data-act="recipe" data-name="' + attr(g.name) + '" aria-label="看' + attr(g.name) + '的做法">' + dishMedia(g.name, "hm-bl-pl") + "</button>") +
         "<div><b>" + esc(g.any ? "随便，妈妈定" : g.name) + " " + g.people.length + " 份" + (stockOf(g.name) === "out" ? '<span class="out-tag">吃完了</span>' : "") + "</b><p>" + g.people.map(function (x) { return who(x.id, x.note); }).join("") + "</p></div></div>";
@@ -1724,13 +1748,13 @@
     // 谁来吃
     var away = D.PEOPLE.filter(function (p) { return !isHome(id, p.id); }), gc = guestCount(id);
     if (past) h += '<div id="hm-guest-slot" hidden></div>';
-    else h += '<section class="hm-cd hm-din"><h2 class="hm-hd">谁来吃</h2><div class="hm-r hm-who"><span>' + (away.length || gc ? "预计 " + totalPeople(id) + " 人" : "按平时 " + D.PEOPLE.length + " 人") + '</span><div class="hm-avs">' +
+    else h += '<section class="hm-cd hm-din"><h2 class="hm-hd">谁来吃</h2><div class="hm-r hm-who"><span>' + (away.length || gc ? "预计" + cnPeople(totalPeople(id)) + "人" : "按平时" + cnPeople(D.PEOPLE.length) + "人") + '</span><div class="hm-avs">' +
       peopleInOrder().map(function (p) {
         var off = !isHome(id, p.id), inner = avatarHTML(p) + "<small>" + esc(p.id === ui.me ? "我" : p.name) + "</small>";
         return p.id === ui.me ? '<button type="button" class="hm-av' + (off ? " off" : "") + '" data-act="home" aria-pressed="' + !off + '" aria-label="' + attr("我" + dayName(id) + "晚饭" + (off ? "不在家，点一下改成在家" : "在家，点一下改成不在家")) + '">' + inner + "</button>"
           : '<span class="hm-av' + (off ? " off" : "") + '" aria-label="' + attr(p.name + (off ? "不在家" : "在家")) + '">' + inner + "</span>";
       }).join("") + "</div></div>" +
-      guests(id).map(function (g) { return '<button type="button" class="hm-r hm-g" data-act="guest"><span>客人</span><span><b>' + esc(g.label) + "</b> " + (g.count || 1) + ' 位 <span class="hm-chg">改</span></span></button>'; }).join("") +
+      guests(id).map(function (g) { return '<button type="button" class="hm-r hm-g" data-act="guest" data-id="' + attr(g.id) + '"><span>客人</span><span><b>' + esc(g.label) + "</b> " + (g.count || 1) + ' 位 <span class="hm-chg">改</span></span></button>'; }).join("") +
       '<p class="hm-hs">' + esc(away.length || gc ? peopleText(id).split("，").slice(1).join("，") : "还没人改。不在家吃，点自己的头像") + '</p><div id="hm-guest-slot"></div></section>';
     if (!past) {
       h += mom ? homeBreakfastMom(id) : homeBreakfastMine(id);
@@ -1796,7 +1820,7 @@
         log(dayName(id) + "早饭：" + pvs.join("、"));
         undoOffer(dayName(id) + "早饭：" + pvs.join("、"));
         break;
-      case "guest": var gb = $("guest-fold-btn"); if (gb && !ui.guestOpen) gb.click(); var gn = $("guest-name"); if (gn) gn.focus(); break;
+      case "guest": editGuest(b.getAttribute("data-id")); break;
       case "menu": $("nav-menu").click(); break;
       case "order": openOrderSheet(); break;
       case "plan": goWeek("plan"); break;

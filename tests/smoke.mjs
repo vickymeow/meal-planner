@@ -295,6 +295,20 @@ await C.click("#guest-fold-btn");
 check("首页看周六时点「有客来」，默认就是周六", /周六/.test(await C.locator("#guest-day-row .g-day-btn.on").innerText()));
 await C.fill("#guest-name", "姑姑一家");
 await C.click("#guest-add-btn");
+// 改客人（Codex #140025）：点首页那行「改」→ 原值填回、按钮「保存修改」→ 存回同一条，不多出一条
+await C.click("#guest-fold-btn"); await C.waitForTimeout(100); // 先收起
+const gRows = () => C.evaluate(() => MPStore.list("guest:").filter((x) => x.data.label === "姑姑一家" && !x.data.deleted).map((x) => x.data.count));
+const gOrig = (await gRows())[0];
+await C.locator("#home-root .hm-g", { hasText: "姑姑一家" }).click(); await C.waitForTimeout(150);
+check("点客人那行「改」：名字填回、按钮变「保存修改」", (await C.inputValue("#guest-name")) === "姑姑一家" && /保存修改/.test(await C.locator("#guest-add-btn").innerText()) && /周六/.test(await C.locator("#guest-day-row .g-day-btn.on").innerText()));
+await C.locator("#guest-count-row .g-count-btn", { hasText: "1 位" }).click();
+await C.click("#guest-add-btn"); await C.waitForTimeout(150);
+const gAfter = await gRows();
+check("改完只剩一条，人数换成新的", gAfter.length === 1 && gAfter[0] === 1, JSON.stringify(gAfter));
+check("改完按钮回到「＋ 加上客人」", /加上客人/.test(await C.locator("#guest-add-btn").innerText()));
+await C.locator("#home-root .hm-g", { hasText: "姑姑一家" }).click(); await C.waitForTimeout(120);
+await C.locator("#guest-count-row .g-count-btn", { hasText: gOrig + " 位" }).click();
+await C.click("#guest-add-btn"); await C.waitForTimeout(150);
 await C.screenshot({ path: `${SHOTS}/02-family.png` });
 
 // 同步：小陈的改动出现在妈妈手机上
@@ -976,7 +990,7 @@ await toWeek(B1); await B1.waitForTimeout(150);
 await B1.click("#tab-cook"); await B1.waitForTimeout(250);
 const tp = await B1.locator("#morning .tonight-prep").innerText().catch(() => "");
 check("晚上打开照着做，最上面写今晚先备什么、还差几样", /今晚先备/.test(tp) && /番茄提前拿出来/.test(tp) && /还差 \d+ 样没买/.test(tp), tp.replace(/\n/g, " "));
-check("照着做写清人数：预计几人、谁不在", /预计 3 人，小陈不在/.test(await B1.locator("#morning").innerText()));
+check("照着做写清人数：预计几人、谁不在", /预计三人，小陈不在/.test(await B1.locator("#morning").innerText()));
 await B1.click("#tab-plan"); await B1.waitForTimeout(200);
 await B1.locator("#day-strip .day-chip").nth(1).click().catch(() => {}); await B1.waitForTimeout(150);
 await B1.evaluate(() => { const b = document.querySelector("#dinner-plan .add-dish, #dinner-plan .plan-empty"); b && b.click(); });
