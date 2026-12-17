@@ -341,3 +341,12 @@ img.act-dot.act-img { object-fit: cover; padding: 0; background: #f7e3c3; }
 .tonight-prep .tp-buy { color: #8a5a00; font-weight: 700; min-height: 44px; cursor: pointer; }
 /* 第一批 D1：右下角的语音助手浮在页面上，底部多留一截，滚到底时最后一行的按钮不被挡住 */
 .screen-scroll { padding-bottom: calc(150px + env(safe-area-inset-bottom)) !important; }
+
+/* 第二批：一样东西几笔，可以分开勾 */
+.buy-row .split-btn { display: inline-block; margin-top: 8px; min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1.5px solid #e0c99a; background: #fffaf0; color: #8a5a00; font-size: 15px; font-weight: 700; cursor: pointer; }
+.buy-row.partly .b-src { color: #8a5a00; font-weight: 700; }
+.buy-part { display: flex; align-items: center; gap: 12px; margin: -4px 0 10px 22px; padding: 10px 14px; border-left: 3px solid #e0c99a; background: #fffdf8; border-radius: 0 14px 14px 0; font-size: 16px; }
+.buy-part .bp-src { flex: 1; color: #5a3a14; }
+.buy-part .bp-qty { color: #8a5a00; font-weight: 700; }
+.buy-part .b-state { border: 0; cursor: pointer; min-height: 44px; padding: 0 14px; border-radius: 22px; background: #f6e7c8; color: #8a5a00; font: inherit; font-weight: 700; }
+.buy-part.bought .bp-src, .buy-part.bought .bp-qty { text-decoration: line-through; opacity: .6; }

@@ -973,7 +973,7 @@
     var box = $("morning"); box.innerHTML = "";
     if (id === tomorrowIso() && new Date().getHours() >= CUTOFF_HOUR && dinner(id).length) {
       var preps = dinner(id).map(function (n) { var x = dish(n); return x && x.prep ? n + "：" + x.prep : ""; }).filter(Boolean);
-      var tag = dayName(id) + "晚饭·", miss = collectBuy().filter(function (it) { return !it.pantry && !boughtRecently(it.name) && !noNeed(it.name) && it.srcs.some(function (s) { return s.indexOf(tag) === 0; }); });
+      var tag = dayName(id) + "晚饭·", miss = collectBuy().filter(function (it) { return !it.pantry && !itemBought(it) && !noNeed(it.name) && it.srcs.some(function (s) { return s.indexOf(tag) === 0; }); });
       if (preps.length || miss.length) {
         var tn = el("div", "m-card tonight-prep", '<div class="plan-meal">今晚先备</div>');
         preps.forEach(function (t) { tn.appendChild(el("div", "tp-line", "⏰ " + esc(t))); });
@@ -2146,13 +2146,16 @@
   function splitIng(s) { var m = String(s).match(/^(\S+)\s+(.+)$/); return m ? { name: m[1], qty: m[2] } : { name: String(s), qty: "" }; }
   function collectBuy() {
     var order = [], map = {};
-    function add(ing, src, date) {
+    function add(ing, src, date, part) {
       var x = splitIng(ing);
       if (NOT_BUY.test(x.name)) return;
-      if (!map[x.name]) { map[x.name] = { name: x.name, qtys: [], srcs: [], first: date }; order.push(x.name); }
+      if (!map[x.name]) { map[x.name] = { name: x.name, qtys: [], srcs: [], first: date, parts: [] }; order.push(x.name); }
       var m = map[x.name];
       if (x.qty) m.qtys.push(x.qty);
       if (m.srcs.indexOf(src) === -1) m.srcs.push(src);
+      // 每一笔单独记：哪天、哪顿、哪道菜要的这一份，可以单独勾「买好了」
+      var key = "bp:" + date + ":" + part + ":" + x.name, pp = m.parts.filter(function (q) { return q.key === key; })[0];
+      if (pp) { if (x.qty) pp.qtys.push(x.qty); } else m.parts.push({ key: key, src: src, qtys: x.qty ? [x.qty] : [] });
     }
     var ds = days();
     ds.forEach(function (id, i) {
@@ -2162,15 +2165,15 @@
         if (it.kind === "skip" || it.kind === "any") return;
         if (it.kind === "fallback" && i > 1) return; // 默认的鸡蛋三明治只算今明两天
         if (seen[it.name]) return; seen[it.name] = true;
-        ingsFor(it.name).forEach(function (ing) { add(ing, dn + "早饭·" + it.name, id); });
+        ingsFor(it.name).forEach(function (ing) { add(ing, dn + "早饭·" + it.name, id, "bf:" + it.name); });
       });
-      dinner(id).forEach(function (name) { ingsFor(name).forEach(function (ing) { add(ing, dn + "晚饭·" + name, id); }); });
+      dinner(id).forEach(function (name) { ingsFor(name).forEach(function (ing) { add(ing, dn + "晚饭·" + name, id, "dn:" + name); }); });
     });
     return order.map(function (n) {
       var m = map[n];
       var qty = sumQty(m.qtys);
       if (m.srcs.length > 1) qty = (qty ? qty + " " : "") + "（用 " + m.srcs.length + " 次）";
-      return { name: n, qty: qty || "适量", srcs: m.srcs, pantry: PANTRY.test(n) };
+      return { name: n, qty: qty || "适量", srcs: m.srcs, parts: m.parts, pantry: PANTRY.test(n) };
     }).sort(function (a, b) { return (a.pantry ? 1 : 0) - (b.pantry ? 1 : 0); });
   }
   // 「3 个」「3 个」→「6 个」；单位不同的分开写：「1 盒 + 200 克」；写不出数的（适量、少许）原样留着
@@ -2191,6 +2194,24 @@
     return fromIso(b.date) >= addDays(new Date(), -6);
   }
   function boughtRecently(name) { return recentMark("bought:" + name); }
+  // 一样东西有几笔（比如今晚 3 个番茄、明天 3 个）：整样勾过，或者每一笔都勾了，才算买齐
+  function partBought(it, p) { return boughtRecently(it.name) || !!S.get(p.key); }
+  function leftParts(it) { return (it.parts || []).filter(function (p) { return !partBought(it, p); }); }
+  function itemBought(it) { return !leftParts(it).length; }
+  function setItemBought(it, on) {
+    var ops = [{ id: "bought:" + it.name, deleted: true }];
+    (it.parts || []).forEach(function (p) { ops.push(on ? { id: p.key, data: { date: todayIso() } } : { id: p.key, deleted: true }); });
+    S.putMany(ops);
+  }
+  function setPartBought(it, p, on) {
+    var ops = [];
+    if (boughtRecently(it.name)) { // 原来整样勾的：拆成每一笔
+      ops.push({ id: "bought:" + it.name, deleted: true });
+      it.parts.forEach(function (q) { if (q.key !== p.key) ops.push({ id: q.key, data: { date: todayIso() } }); });
+    }
+    ops.push(on ? { id: p.key, data: { date: todayIso() } } : { id: p.key, deleted: true });
+    S.putMany(ops);
+  }
   // 「不用买」：家里还有，这一周不用买（一周后自动失效）
   function noNeed(name) { return recentMark("noneed:" + name); }
   function weeeLink(name) {
@@ -2221,7 +2242,7 @@
     return true;
   }
   function unboughtCount() {
-    return collectBuy().filter(function (it) { return !it.pantry && !boughtRecently(it.name) && !noNeed(it.name); }).length +
+    return collectBuy().filter(function (it) { return !it.pantry && !itemBought(it) && !noNeed(it.name); }).length +
       customItems().filter(function (it) { return !it.bought; }).length;
   }
   function renderBuy() {
@@ -2253,7 +2274,7 @@
     var box = $("buy-list"); box.innerHTML = "";
     var need = items.filter(function (it) { return !it.pantry && !noNeed(it.name); });
     var togB = $("buy-toggle");
-    setFold(togB, ui.buyOpen, items.length ? "一共 " + items.length + " 样，还有 " + need.filter(function (it) { return !boughtRecently(it.name); }).length + " 样没买" : "还没定菜", "收起");
+    setFold(togB, ui.buyOpen, items.length ? "一共 " + items.length + " 样，还有 " + need.filter(function (it) { return !itemBought(it); }).length + " 样没买" : "还没定菜", "收起");
     box.hidden = !ui.buyOpen;
     if (!items.length) box.appendChild(el("div", "wish-none", "还没定菜"));
     // 顺序：要买的 → 调料 → 不用买的
@@ -2265,18 +2286,34 @@
       var skipped = noNeed(it.name);
       var h = skipped ? "不用买的（点「要买」改回来）：" : it.pantry ? "调料（家里有就点「不用买」）：" : null;
       if (h && h !== head) { head = h; box.appendChild(el("div", "day-note", h)).style.margin = "14px 0 8px"; }
-      var b = boughtRecently(it.name);
+      var b = itemBought(it), left = leftParts(it), many = it.parts.length > 1, some = many && !b && left.length < it.parts.length;
       var skipBtn = btn("nn-btn" + (skipped ? " on" : ""), skipped ? "要买" : "不用买", function (e) {
         e.stopPropagation();
         if (skipped) { S.del("noneed:" + it.name); toast("「" + it.name + "」又要买了"); }
         else { S.put("noneed:" + it.name, { date: todayIso() }); toast("「" + it.name + "」不用买"); }
       }, (skipped ? "要买" : "不用买") + it.name);
-      var row = buyRow(it.name, it.qty, "用在：" + it.srcs.join("、"), b && !skipped, function () {
+      var row = buyRow(it.name, it.qty, (some ? "还差 " + (sumQty(left.reduce(function (a, p) { return a.concat(p.qtys); }, [])) || left.length + " 份") + " · " : "") + "用在：" + it.srcs.join("、"), b && !skipped, function () {
         if (skipped) return;
-        if (b) S.del("bought:" + it.name); else S.put("bought:" + it.name, { date: todayIso() });
+        setItemBought(it, !b);
       }, skipBtn, skipped);
       if (it.pantry) row.classList.add("pantry");
+      if (some) row.classList.add("partly");
       box.appendChild(row);
+      // 几笔的：可以分开看、分开勾（只买了今晚那份，明天的还差着）
+      if (many && !skipped) {
+        var open = !!(ui.buySplit && ui.buySplit[it.name]);
+        var ex = btn("split-btn", open ? "收起" : "分开勾（" + it.parts.length + " 笔）", function () { ui.buySplit = ui.buySplit || {}; ui.buySplit[it.name] = !open; renderBuy(); }, (open ? "收起" : "分开勾") + it.name);
+        ex.setAttribute("aria-expanded", String(open));
+        row.querySelector(".b-info").appendChild(ex);
+        if (open) it.parts.forEach(function (p) {
+          var on = partBought(it, p);
+          var sub = el("div", "buy-part" + (on ? " bought" : ""), '<span class="bp-src">' + esc(p.src) + '</span><span class="bp-qty">' + esc(sumQty(p.qtys) || "适量") + "</span>");
+          var pb = btn("b-state", on ? "✓ 买好了" : "还没买", function () { setPartBought(it, p, !on); }, p.src + "的" + it.name + (on ? "，已买，点一下改回还没买" : "，还没买，点一下标成买好了"));
+          pb.setAttribute("aria-pressed", String(on));
+          sub.appendChild(pb);
+          box.appendChild(sub);
+        });
+      }
     });
     // 这一周每天
     var wk = $("week-list"); wk.innerHTML = "";
