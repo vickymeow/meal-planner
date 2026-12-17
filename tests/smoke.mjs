@@ -305,6 +305,8 @@ await C.locator("#guest-count-row .g-count-btn", { hasText: "1 位" }).click();
 await C.click("#guest-add-btn"); await C.waitForTimeout(150);
 const gAfter = await gRows();
 check("改完只剩一条，人数换成新的", gAfter.length === 1 && gAfter[0] === 1, JSON.stringify(gAfter));
+const homeN = await C.locator("#home-root .hm-avs .hm-av:not(.off)").count(), whoTxt = await C.locator("#home-root .hm-who").innerText();
+check("改完谁来吃总数对（在家的 + 1 位客人）", whoTxt.includes("预计" + "零一二三四五六七八九十"[homeN + 1] + "人"), whoTxt.replace(/\n/g, " "));
 check("改完按钮回到「＋ 加上客人」", /加上客人/.test(await C.locator("#guest-add-btn").innerText()));
 await C.locator("#home-root .hm-g", { hasText: "姑姑一家" }).click(); await C.waitForTimeout(120);
 await C.locator("#guest-count-row .g-count-btn", { hasText: gOrig + " 位" }).click();
@@ -686,6 +688,7 @@ check("反馈不留在 App 里给家里人看", (await M.locator(".fb-list, .fb-
 
 // 刷新后数据还在（不是 demo，不会恢复原样）
 await M.reload(); await M.waitForTimeout(500);
+check("刷新后客人「姑姑一家」还是只有一条", await M.evaluate(() => MPStore.list("guest:").filter((x) => x.data.label === "姑姑一家" && !x.data.deleted).length) === 1);
 await toWeek(M); await M.click("#tab-plan"); await M.waitForTimeout(100);
 await M.locator("#day-strip .day-chip").nth(0).click();
 check("刷新后计划还在", /红烧肉/.test(await M.locator("#dinner-plan").innerText()));
