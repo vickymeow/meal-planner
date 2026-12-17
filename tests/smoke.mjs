@@ -173,6 +173,17 @@ check("2c：点早饭单子里有「同上次：…」", /同上次：馄饨、�
 check("2c：「今天不吃」改叫「这天不吃」", /这天不吃/.test(await C.locator(".sheet .bf-special").innerText()));
 await C.locator(".sheet .bf-same").click(); await C.waitForTimeout(150);
 check("2c：单子里点「同上次」就定好", await C.evaluate((b) => (MPStore.get("bf:" + b + ":chen")?.dishes || []).join("、"), hmD2) === "馄饨、豆浆");
+// Codex #140112：选「这天不吃」→ 卡片写「这天不吃」，提示和近况只写「不吃」，哪儿都不出「今天不吃」
+await C.locator('#home-root .hm-mb[data-act="bf"]').click(); await C.waitForTimeout(150);
+await C.locator(".sheet .bf-special button", { hasText: "这天不吃" }).click(); await C.waitForTimeout(200);
+check("选「这天不吃」：首页卡片写「这天不吃」", /这天不吃/.test(await C.locator("#home-root .hm-mb").innerText()));
+check("选「这天不吃」：提示和近况只写「不吃」，没有「今天不吃」", !/今天不吃/.test(await C.locator("#toast").innerText()) && /早饭：不吃/.test(await C.locator("#toast").innerText()) && !/今天不吃/.test(await C.locator("#home-root").innerText()), await C.locator("#toast").innerText());
+await toWeek(C); await C.waitForTimeout(100);
+const bfWasOpen = await C.locator("#fam-breakfast").isVisible();
+if (!bfWasOpen) await C.click("#fam-bf-toggle");
+check("选「这天不吃」：我的安排里也不写「今天不吃」", !/今天不吃/.test(await C.locator("#fam-breakfast").innerText()) && /不吃/.test(await C.locator("#fam-breakfast").innerText()));
+if (!bfWasOpen) await C.click("#fam-bf-toggle");
+await C.click("#nav-today"); await C.waitForTimeout(120);
 await C.evaluate((b) => MPStore.del("bf:" + b + ":chen"), hmD2);
 await C.locator("#home-root .hm-days button").nth(0).click(); await C.waitForTimeout(100);
 await M.click("#home-plan"); await M.waitForTimeout(150);

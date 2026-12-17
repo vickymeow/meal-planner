@@ -192,7 +192,9 @@
   }
   // 早饭可以点好几样：存成 { dishes: [...], dish: 第一样 }（dish 留着给旧版本看）
   function bfPicks(date, pid) { var b = S.get("bf:" + date + ":" + pid); if (!b) return []; return (b.dishes && b.dishes.length) ? b.dishes.slice() : (b.dish ? [b.dish] : []); }
-  function bfPick(date, pid) { var l = bfPicks(date, pid); return l.length ? l.join("、") : null; }
+  // 显示用：存的还是 D.BF_SKIP（「今天不吃」，老数据也是它），带了日子的地方只写「不吃」（Codex #140112）
+  function bfShow(list) { return list.map(function (n) { return n === D.BF_SKIP ? "不吃" : n; }).join("、"); }
+  function bfPick(date, pid) { var l = bfPicks(date, pid); return l.length ? bfShow(l) : null; }
   function bfData(list, note) { var d = { dish: list[0], dishes: list }; note = trim(note || ""); if (note && list[0] !== D.BF_SKIP) d.note = note.slice(0, 60); return d; }
   function saveBf(date, pid, list, note) { S.put("bf:" + date + ":" + pid, bfData(list, note)); }
   // 某天的早饭：在家的人每人一份。没点的默认做鸡蛋三明治。
@@ -1199,7 +1201,7 @@
       var label = !home ? '<span class="s-dish away">这天早饭不在家</span>'
         : pick ? '<span class="s-dish">' + esc(pick) + (bfPicks(id, me).some(function (n) { return stockOf(n) === "out"; }) ? '<span class="out-tag">有的吃完了，换一样</span>' : "") + (nt ? '<span class="note-tag">📝 ' + esc(nt) + "</span>" : "") + "</span>" : '<span class="s-dish none">还没点</span>';
       var row = el("div", "d-row", '<span class="s-day">' + d.short + "<small>" + (d.rel ? d.rel + " · " : "") + d.num + "日</small></span>" + label);
-      if (home && pick && pick !== D.BF_ANY && pick !== D.BF_SKIP && bfPicks(id, me).length === 1) dishClick(row.querySelector(".s-dish"), pick);
+      if (home && pick && pick !== D.BF_ANY && bfPicks(id, me)[0] !== D.BF_SKIP && bfPicks(id, me).length === 1) dishClick(row.querySelector(".s-dish"), pick);
       if (home) row.appendChild(btn("mini-btn", pick ? "换一道" : "选早饭", function () { openBreakfast(id); }, "点" + d.short + "的早饭"));
       bf.appendChild(row);
     });
@@ -1231,7 +1233,7 @@
   function setBreakfastList(id, list, note) {
     if (note === undefined) note = bfNote(id, ui.me);
     saveBf(id, ui.me, list, note);
-    var txt = list.join("、") + (trim(note || "") && list[0] !== D.BF_SKIP ? "（" + trim(note) + "）" : "");
+    var txt = bfShow(list) + (trim(note || "") && list[0] !== D.BF_SKIP ? "（" + trim(note) + "）" : "");
     log("定了" + dayName(id) + "早饭：" + txt);
     closeSheet();
     toast(dayName(id) + "早饭：" + txt);
@@ -1637,7 +1639,7 @@
   }
   function homeBreakfastMine(id) {
     var me = ui.me, home = isHome(id, me, "bf"), picks = bfPicks(id, me), nt = bfNote(id, me);
-    var label = !home ? "不在家吃" : bfOff(me) ? "不吃早饭" : picks.length ? picks.join("、") : "还没点";
+    var label = !home ? "不在家吃" : bfOff(me) ? "不吃早饭" : picks[0] === D.BF_SKIP ? "这天不吃" : picks.length ? picks.join("、") : "还没点";
     var real = home && picks.filter(function (n) { return n !== D.BF_ANY && n !== D.BF_SKIP; });
     var h = '<section class="hm-cd hm-bf"><h2 class="hm-hd">' + esc(dayName(id)) + "的早点</h2>";
     h += '<button type="button" class="hm-bl hm-mb" data-act="' + (home ? "bf" : "bfhome") + '">' + (real && real.length ? real.slice(0, 2).map(function (n) { return dishMedia(n, "hm-bl-pl"); }).join("") : "") +
@@ -3014,7 +3016,7 @@
         if (a.dish !== D.BF_SKIP && a.dish !== D.BF_ANY && (!dish(a.dish) || stockOf(a.dish))) { bfWishLater.push(a.dish); return; }
         var bl = (a.dish === D.BF_SKIP || a.dish === D.BF_ANY) ? [] : bfPicks(a.date, ui.me).filter(function (n) { return n !== D.BF_SKIP && n !== D.BF_ANY; });
         if (bl.indexOf(a.dish) === -1) bl.push(a.dish);
-        ops.push({ id: "bf:" + a.date + ":" + ui.me, data: bfData(bl, a.dish === D.BF_SKIP ? "" : bfNote(a.date, ui.me)) }); log("定了" + dayName(a.date) + "早饭：" + bl.join("、"));
+        ops.push({ id: "bf:" + a.date + ":" + ui.me, data: bfData(bl, a.dish === D.BF_SKIP ? "" : bfNote(a.date, ui.me)) }); log("定了" + dayName(a.date) + "早饭：" + bfShow(bl));
       } else if (a.type === "dinner") {
         if (!dish(a.dish)) {
           var rec = D.RECOMMENDS.filter(function (r) { return r.name === a.dish; })[0];
