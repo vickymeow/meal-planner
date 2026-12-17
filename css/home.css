@@ -118,6 +118,8 @@
 .hm-av.off small { text-decoration: line-through; }
 button.hm-av .avatar { box-shadow: 0 0 0 2px #fbf1de, 0 0 0 4px #b8321f66; }
 .hm-g b { font-family: var(--hm-serif); }
+button.hm-g { color: inherit; font-family: inherit; cursor: pointer; }
+.hm-bf .hm-go { display: block; margin-top: 10px; }
 #view-home .guest-lite { margin-top: 4px; }
 
 /* 早点 */
