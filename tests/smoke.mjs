@@ -166,6 +166,13 @@ const sameBtn = C.locator('#home-root [data-act="bfsame"]');
 check("家里人首页早点有「同上次：…」", /同上次：馄饨、豆浆/.test(await sameBtn.innerText().catch(() => "")));
 await sameBtn.click(); await C.waitForTimeout(150);
 check("点「同上次」就点好这天早饭", await C.evaluate((b) => (MPStore.get("bf:" + b + ":chen")?.dishes || []).join("、"), hmD2) === "馄饨、豆浆" && (await sameBtn.count()) === 0);
+await C.evaluate((b) => MPStore.del("bf:" + b + ":chen"), hmD2); await C.waitForTimeout(120);
+// 2c：点早饭的单子里也有「同上次」
+await C.locator('#home-root .hm-mb[data-act="bf"]').click(); await C.waitForTimeout(150);
+check("2c：点早饭单子里有「同上次：…」", /同上次：馄饨、豆浆/.test(await C.locator(".sheet .bf-same").innerText().catch(() => "")));
+check("2c：「今天不吃」改叫「这天不吃」", /这天不吃/.test(await C.locator(".sheet .bf-special").innerText()));
+await C.locator(".sheet .bf-same").click(); await C.waitForTimeout(150);
+check("2c：单子里点「同上次」就定好", await C.evaluate((b) => (MPStore.get("bf:" + b + ":chen")?.dishes || []).join("、"), hmD2) === "馄饨、豆浆");
 await C.evaluate((b) => MPStore.del("bf:" + b + ":chen"), hmD2);
 await C.locator("#home-root .hm-days button").nth(0).click(); await C.waitForTimeout(100);
 await M.click("#home-plan"); await M.waitForTimeout(150);
@@ -260,12 +267,11 @@ await C.locator("#fam-home .home-day").nth(5).locator(".hm-btn").nth(0).click();
 await C.waitForTimeout(150);
 check("只点早饭：写「…早饭不在家」，晚饭还在家", /早饭不在家/.test(await C.locator("#sum-home-val").innerText()) && (await C.locator("#fam-home .home-day").nth(5).locator(".hm-btn.off").count()) === 1);
 await C.locator("#fam-home").scrollIntoViewIfNeeded(); await C.screenshot({ path: `${SHOTS}/02c-home-split.png` });
-// 早饭总开关：关掉就不用点
-await C.locator("#fam-bf-switch .switch-btn").click();
-await C.waitForTimeout(150);
-check("关掉「我吃早饭」：早饭那块收起来、不用点", /不吃早饭/.test(await C.locator("#fam-bf-switch").innerText()) && !(await C.locator("#fam-breakfast").isVisible()));
-await C.locator("#fam-bf-switch .switch-btn").click();
-await C.waitForTimeout(150);
+// 2c：「长期不吃早饭」总开关拿掉了；以前存的关也不再算
+check("2c：没有「我吃早饭」总开关", (await C.locator("#fam-bf-switch .switch-btn, .bf-switch").count()) === 0);
+await C.evaluate(() => MPStore.put("bfoff:chen", { v: true })); await C.waitForTimeout(150);
+check("2c：以前关过早饭的，也照常点早饭", !/不吃早饭/.test(await C.locator("#sum-bf-sub").innerText()), await C.locator("#sum-bf-sub").innerText());
+await C.evaluate(() => MPStore.del("bfoff:chen")); await C.waitForTimeout(100);
 // 小陈点想吃：红烧肉 · 超想吃
 await C.click("#fam-order-btn");
 await C.locator(".sheet .pick-card", { hasText: "红烧肉" }).click();
@@ -381,6 +387,8 @@ check("照着做里有今天的红烧肉", /红烧肉/.test(await M.locator("#mo
 check("照着做里有今天的早饭（小陈的馄饨）", /馄饨/.test(await M.locator("#morning").innerText()));
 check("没点早饭的人默认鸡蛋三明治", /鸡蛋三明治/.test(await M.locator("#morning").innerText()));
 const bfCards = await M.locator("#morning .m-card").first().locator(".m-dish").allInnerTexts();
+check("2c：照着做的早饭没有「热好了」", !/热好了/.test(await M.locator("#view-today").innerText()));
+check("2c：定计划没有「随便挑一道」", (await M.locator(".random-link, .random-btn").count()) === 0);
 check("照着做：一样的早饭合并成一张，写谁要吃", bfCards.length === 2 && bfCards.some((t) => /鸡蛋三明治 × 3 份/.test(t) && /要吃/.test(t)), bfCards.map((t) => t.replace(/\n/g, " ")).join(" | "));
 await M.screenshot({ path: `${SHOTS}/03-mom-cook.png` });
 await M.locator(".m-dish", { hasText: "红烧肉" }).locator(".done-btn").click();
@@ -679,6 +687,7 @@ check("打开后马上发一条试试，「我的」里显示已打开", notifyC
 check("打开后首页提示条不见了", !(await M.locator("#view-today .notify-banner").isVisible()));
 await M.screenshot({ path: `${SHOTS}/08-profile.png` });
 check("「我的」页有图片来源", /图片来源/.test(await M.locator("#credits-sec").innerText()));
+check("2c：「我的」页没有「我的小结」", !/我的小结/.test(await M.locator("#view-profile").innerText()));
 check("「我的」页有发给家里人的链接", (await M.locator("#share-sec .share-row").count()) === 4);
 await M.locator("#view-profile [data-fb-slot] input").fill("字再大一点");
 await M.locator("#view-profile [data-fb-slot] .sheet-cta").click();
