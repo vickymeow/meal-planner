@@ -267,8 +267,11 @@ check("同步：妈妈看到小陈明天不在家", /小陈.*不在家/.test(peo
 check("同步：妈妈看到小陈超想吃红烧肉", /红烧肉/.test(await M.locator("#wishes").innerText()));
 check("同步：妈妈看到想吃的备注", /少放糖/.test(await M.locator("#wishes").innerText()));
 await M.locator("#day-strip .day-chip").nth(5).click(); // 第 6 天：小陈早饭不在家、晚饭在家
+await M.waitForTimeout(300);
+check("定计划总结写谁早饭不在家（反馈 #36）", /小陈.*早饭不在家/.test(await M.locator("#people .away-banner").innerText()) && /都在家吃/.test(await M.locator("#people").innerText()));
+await M.screenshot({ path: path.join(SHOTS, "fb36.png"), fullPage: true });
 const p2 = await M.locator("#people").innerText(), b2 = await M.locator("#breakfast").innerText();
-check("同步：第 6 天小陈晚饭在家，早饭那条没有小陈", !/小陈不在家/.test(p2) && !/小陈/.test(b2), p2.replace(/\n/g, " ") + " | " + b2.replace(/\n/g, " "));
+check("同步：第 6 天小陈晚饭在家，早饭那条写小陈不在家", !/小陈不在家/.test(p2) && /不在家\s*小陈/.test(b2), p2.replace(/\n/g, " ") + " | " + b2.replace(/\n/g, " "));
 await M.locator("#day-strip .day-chip").nth(1).click();
 check("同步：家里动态有小陈的记录", /小陈/.test(await M.locator("#view-today .history-box").innerText()));
 
