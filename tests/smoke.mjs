@@ -157,6 +157,17 @@ check("首页暖心话：妈妈和家里人各一套", (await M.locator("#home-r
 await M.locator("#home-root .hm-days button").nth(1).click(); await M.waitForTimeout(100);
 check("点日子换到那一天", /明/.test(await M.locator("#home-root .hm-days button.on").innerText()));
 await M.locator("#home-root .hm-days button").nth(0).click(); await M.waitForTimeout(100);
+check("今天没定菜：妈妈首页不出「＋ 添一道」，出心愿", (await M.locator('#home-root [data-act="add"]').count()) === 0 && await M.locator("#home-root .hm-wi").isVisible());
+// 家里人：前一天点过早饭、这天还没点 →「同上次」一下点好
+const [hmD1, hmD2] = await C.evaluate(() => { const f = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }; return [f(5), f(6)]; });
+await C.evaluate(([a, b]) => { MPStore.put("bf:" + a + ":chen", { dish: "馄饨", dishes: ["馄饨", "豆浆"] }); MPStore.del("bf:" + b + ":chen"); }, [hmD1, hmD2]);
+await C.locator("#home-root .hm-days button").nth(6).click(); await C.waitForTimeout(120);
+const sameBtn = C.locator('#home-root [data-act="bfsame"]');
+check("家里人首页早点有「同上次：…」", /同上次：馄饨、豆浆/.test(await sameBtn.innerText().catch(() => "")));
+await sameBtn.click(); await C.waitForTimeout(150);
+check("点「同上次」就点好这天早饭", await C.evaluate((b) => (MPStore.get("bf:" + b + ":chen")?.dishes || []).join("、"), hmD2) === "馄饨、豆浆" && (await sameBtn.count()) === 0);
+await C.evaluate((b) => MPStore.del("bf:" + b + ":chen"), hmD2);
+await C.locator("#home-root .hm-days button").nth(0).click(); await C.waitForTimeout(100);
 await M.click("#home-plan"); await M.waitForTimeout(150);
 await C.click("#home-week"); await C.waitForTimeout(150);
 
