@@ -17,12 +17,21 @@
     <link rel="stylesheet" href="css/mock-v19.css" />
     <link rel="stylesheet" href="css/app.css" />
     <link rel="stylesheet" href="css/theme-cream.css" />
+    <link rel="stylesheet" href="css/home.css" />
   </head>
   <body>
     <div class="screen" id="screen">
       <div class="sync-bar" id="sync-bar" role="status" hidden></div>
 
-      <!-- ============ 妈妈屏 · 今天 ============ -->
+      <!-- ============ 首页：一次只讲一天（妈妈和家里人共用，内容按人不同） ============ -->
+      <section class="view" id="view-home" aria-label="首页" hidden>
+        <div class="screen-scroll hm-scroll">
+          <div id="home-root"></div>
+          <div class="notify-banner" hidden></div>
+        </div>
+      </section>
+
+      <!-- ============ 妈妈屏 · 定一周 / 照着做（从首页进来） ============ -->
       <section class="view" id="view-today" aria-label="今天" hidden>
         <div class="screen-scroll">
           <div class="switch" id="mode-switch" role="tablist" aria-label="定计划还是照着做">
@@ -79,7 +88,7 @@
         </div>
       </section>
 
-      <!-- ============ 家里人屏（Vicky / 小陈 / 爸爸） ============ -->
+      <!-- ============ 家里人屏 · 我的安排 / 本周菜单（从首页进来） ============ -->
       <section class="view" id="view-family" aria-label="我的这屏" hidden>
         <div class="screen-scroll">
           <div class="switch tab-switch" id="fam-switch" role="tablist" aria-label="我的安排还是本周菜单">
@@ -124,8 +133,8 @@
                 <div class="sum-body" id="fam-wishes"></div>
               </div>
             </div>
-            <div class="guest-lite">
-              <button class="guest-link" id="guest-fold-btn" type="button" aria-expanded="false" aria-controls="guest-body">＋ 有客人来</button>
+            <div class="guest-lite" id="guest-lite">
+              <button class="guest-link" id="guest-fold-btn" type="button" aria-expanded="false" aria-controls="guest-body">＋ 有客来</button>
               <span class="guest-summary" id="guest-summary" hidden></span>
               <div class="guest-collapsed-note" id="guest-collapsed-note" hidden></div>
               <div id="guest-body" hidden>

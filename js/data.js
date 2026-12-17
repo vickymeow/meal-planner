@@ -158,11 +158,26 @@
     var n = date.getFullYear() * 372 + date.getMonth() * 31 + date.getDate();
     return WARM[n % WARM.length];
   }
+  // 家里其他人首页看到的那一句（上面那套是写给妈妈的）
+  var WARM_FAMILY = [
+    "家常菜，百吃不厌。",
+    "饭点到了，早点回家。",
+    "碗空了，就是夸奖。",
+    "人齐了，再动筷子。",
+    "想吃什么，说一声。",
+    "周末，慢慢吃。",
+    "吃完记得说声好吃。",
+    "这一周，也好好吃饭。"
+  ];
+  function warmLineFamily(date) {
+    var n = date.getFullYear() * 372 + date.getMonth() * 31 + date.getDate();
+    return WARM_FAMILY[n % WARM_FAMILY.length];
+  }
 
   window.MP_DATA = {
     PEOPLE: PEOPLE, FAMILY: FAMILY, CATS: CATS, CAT_EMOJI: CAT_EMOJI, CRAVES: CRAVES,
     BF_ANY: BF_ANY, BF_SKIP: BF_SKIP, BF_FALLBACK: BF_FALLBACK,
     SEED_DISHES: SEED_DISHES, SEED_VERSION: 2, RECOMMENDS: RECOMMENDS,
-    solarTerm: solarTerm, warmLine: warmLine
+    solarTerm: solarTerm, warmLine: warmLine, warmLineFamily: warmLineFamily
   };
 })();
