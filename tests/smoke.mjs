@@ -553,7 +553,8 @@ await M.click("#custom-toggle");
 check("点开才出现常买和输入框", await M.locator("#staple-row").isVisible() && await M.locator("#custom-name").isVisible());
 const weee = M.locator("#buy-list .weee-link").first();
 const ws = await weee.evaluate((e) => { const s = getComputedStyle(e); return { h: e.getBoundingClientRect().height, f: s.fontSize, w: s.fontWeight, bg: s.backgroundImage, href: e.href }; });
-check("Weee 按钮 44px 高、16.5px 粗字、橙色", Math.round(ws.h) === 44 && ws.f === "16.5px" && +ws.w >= 800 && /240, 115, 42/.test(ws.bg), JSON.stringify({ h: ws.h, f: ws.f, w: ws.w }));
+// 返工①：全 app 统一成首页样子，Weee 不再是橙色大按钮，改墨绿字；还是 44px 高好点
+check("Weee 按钮 44px 高、墨绿字、不是橙底（返工①）", Math.round(ws.h) >= 44 && !/240, 115, 42/.test(ws.bg) && /77, 95, 44/.test(await weee.evaluate((e) => getComputedStyle(e).color)), JSON.stringify({ h: ws.h, f: ws.f, w: ws.w }));
 check("Weee 按钮去搜对应食材", /sayweee\.com\/zh\/search\?keyword=/.test(ws.href), ws.href);
 const buyText = await M.locator("#buy-list").innerText();
 check("买菜按定好的菜自动合并（有五花肉、鲈鱼）", /五花肉/.test(buyText) && /鲈鱼/.test(buyText));
