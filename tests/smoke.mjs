@@ -91,6 +91,8 @@ async function phone(me, tz) {
         { type: "home", date: day, dish: "", on: false, level: 2, qty: "" },
         { type: "wish", date: "", dish: "卤牛肉", on: true, level: 3, qty: "" } ] }) });
     }
+    // 跟正式 mp-ai 一样（#141898）：没带 cap: "path" 的旧页面生成照片一律拦住，叫它刷新
+    if (b.task === "photo" && b.cap !== "path") { aiCalls.oldPhoto = (aiCalls.oldPhoto || 0) + 1; return r.fulfill({ status: 426, contentType: "application/json", body: JSON.stringify({ error: "refresh", message: "请刷新页面" }) }); }
     if (b.task === "photo") { (b.manual ? aiCalls.manualPhoto : aiCalls.photo).push(b.name); return r.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: "photo_failed" }) }); }
     // 私有存储（#140779）：假的 sign，只签这个家目录（f 开头）下的；签出来的链接用一张内嵌小图
     if (b.task === "sign") { aiCalls.sign = (aiCalls.sign || 0) + 1; const urls = {}; (b.paths || []).filter((p) => /^f[0-9a-f]{24}\//.test(p)).forEach((p) => { urls[p] = "data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==#" + p; }); return r.fulfill({ contentType: "application/json", body: JSON.stringify({ urls, ttl: 21600 }) }); }
@@ -113,6 +115,9 @@ async function phone(me, tz) {
   await ctx.route("**/functions/v1/mp-import", async (r) => {
     await new Promise((res) => setTimeout(res, 700));
     const b = JSON.parse(r.request().postData() || "{}");
+    aiCalls.importCap = (aiCalls.importCap || []).concat([b.cap || ""]);
+    // 跟正式 mp-import 一样（#141898）：没带 cap: "path" 的旧页面一律拦住，叫它刷新
+    if (b.cap !== "path") return r.fulfill({ status: 426, contentType: "application/json", body: JSON.stringify({ error: "refresh", message: "请刷新页面" }) });
     if (/notrecipe/.test(b.url || "")) return r.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ error: "not_recipe", why: "这是探店视频" }) });
     // 跟真的一样：后台直接写进同步库；菜谱里已经有了就不动，回 same
     const r0 = { ok: true, name: "芝士牛肉卷", meal: "dinner", cat: "meat", ings: ["肥牛卷 300克", "芝士片 4片"], steps: ["肥牛卷铺平放芝士卷起来。", "平底锅小火煎 3 分钟。"], prep: "", why: "", link: "https://xhslink.com/abc", photo: "", via: "video" };
@@ -178,6 +183,17 @@ await M.evaluate(({ d, old }) => { if (old) MPStore.put("dinner:" + d, old); els
 // 私有存储（#140779 ①②，代码先写）：照片记录只有 path（不含家庭密钥）→ 找 mp-ai 换临时链接再显示
 await M.evaluate(() => MPStore.put("photo:番茄炒蛋", { path: "f0123456789abcdef01234567/test.jpg", ai: true, t: Date.now() }));
 await M.click("#nav-menu"); await M.waitForTimeout(500);
+// #141898：新页面请求生成照片、导入都带 cap: "path"；旧页面（不带）生成和导入被拦，回「请刷新页面」，不写记录
+const oldTab = await mom.ctx.newPage(); await oldTab.goto(M.url()); await oldTab.waitForTimeout(400); // 另开一页当「旧页面」，它的 426 不算妈妈手机的报错
+const oldReq = await oldTab.evaluate(async () => {
+  const before = MPStore.list("photo:").length;
+  const post = (fn, body) => fetch(window.MP_CONFIG.supabaseUrl + "/functions/v1/" + fn, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json().then((j) => ({ s: r.status, j })));
+  const a = await post("mp-ai", { h: MPStore.household(), task: "photo", name: "旧页面测试菜" });
+  const b = await post("mp-import", { h: MPStore.household(), url: "https://example.com/x" });
+  return { a, b, same: MPStore.list("photo:").length === before };
+});
+check("旧页面（不带 cap）生成照片、导入都被拦，回「请刷新页面」，不写记录", oldReq.a.s === 426 && oldReq.a.j.message === "请刷新页面" && oldReq.b.s === 426 && oldReq.same, JSON.stringify(oldReq));
+await oldTab.close();
 check("私有存储：path 照片换成临时链接显示", await M.evaluate(() => [...document.querySelectorAll('#menu-list img[data-dish="番茄炒蛋"]')].some((i) => /#f0123456789abcdef01234567\/test\.jpg$/.test(i.src))) && (aiCalls.sign || 0) >= 1);
 await M.evaluate(() => MPStore.del("photo:番茄炒蛋"));
 await M.click("#nav-today"); await M.waitForTimeout(150);
@@ -1261,6 +1277,7 @@ await M.locator('#home-root .bm-pk[data-name="红烧肉"]').click(); await M.wai
 check("书签：已读回头看，按钮写「返回菜品」", (await M.locator(".sheet .sheet-close", { hasText: "返回菜品" }).count()) === 1 && !(await M.locator(".sheet .sheet-close", { hasText: "先不看了" }).count()));
 await M.locator(".sheet .sheet-close", { hasText: "返回菜品" }).click(); await M.waitForTimeout(100);
 await M.evaluate(({ d, old }) => { if (old) MPStore.put("dinner:" + d, old); else MPStore.del("dinner:" + d); }, bmDay);
+check("新页面生成照片、导入都带 cap: path，一次都没被拦（只有测试里那次旧页面请求被拦）", aiCalls.photo.length > 0 && aiCalls.oldPhoto === 1 && (aiCalls.importCap || []).filter((c) => c !== "path").length === 1, JSON.stringify({ photo: aiCalls.photo.length, old: aiCalls.oldPhoto, imp: aiCalls.importCap }));
 check("妈妈手机没有脚本报错", mom.errors.length === 0, mom.errors.join(" | "));
 check("小陈手机没有脚本报错", chen.errors.length === 0, chen.errors.join(" | "));
 

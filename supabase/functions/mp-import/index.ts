@@ -218,6 +218,8 @@ Deno.serve(async (req) => {
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const { data: home } = await sb.from("mp_households").select("id").eq("id", h).maybeSingle();
   if (!home) return json({ error: "unknown household" }, 403);
+  // 旧页面（没带 cap: "path"）认不得只有 path 的照片记录：不导入、不写记录，让它刷新（小管家 #141898）
+  if (body.cap !== "path" && !body.debug) return json({ error: "refresh", message: "请刷新页面" }, 426);
   if (!KEYS.length) return json({ error: "no_key" }, 503);
 
   const deadline = Date.now() + 135000; // 云函数最多 150 秒
@@ -319,8 +321,7 @@ Deno.serve(async (req) => {
         const dish: Record<string, unknown> = { name: out.name, meal: out.meal, cat: out.cat || "meat", ings: out.ings, steps: out.steps, order: -Math.round(now / 1000), link: url, xhsAt: now, xhsBy: who };
         if (out.prep) dish.prep = out.prep;
         const items: unknown[] = [{ id: "dish:" + out.name, data: dish, by: who }];
-        // 过渡期（小管家 #141892 ③）：path 和公开地址 src 一起写，旧前端也能看；第 3 步改记录时去掉 src
-        if (photoPath) items.push({ id: "photo:" + out.name, data: { path: photoPath, src: sb.storage.from("mp-photos").getPublicUrl(photoPath).data.publicUrl, from: "xhs", t: now }, by: who });
+        if (photoPath) items.push({ id: "photo:" + out.name, data: { path: photoPath, from: "xhs", t: now }, by: who });
         items.push({ id: "log:" + now + "-xhs" + Math.random().toString(36).slice(2, 6), data: { t: now, who, text: "菜谱里加了新菜：" + out.name + "（小红书）" }, by: who });
         const r = await sb.rpc("mp_push", { h, items });
         if (r.error) errs.push("save: " + r.error.message); else saved = true;

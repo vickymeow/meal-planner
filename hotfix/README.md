@@ -9,7 +9,11 @@
   - **录音（mp-tts）**：朗读缓存走新路径 `<家庭目录>/<内容哈希>.wav`、回临时链接、不再写旧路径（`@@ -390`、`@@ -400` 两段）。
   - `mp-tts` 不是单独的函数，是 `mp-ai` 里的 `task "tts"`，存储桶叫 `mp-tts`。所以录音的改动都在 `mp-ai` 这份 diff 里，没有别的文件。
 - `supabase/functions/mp-import/index.ts`：小红书封面存新路径，记录存 `path`。
-- `js/app.js`：四段改动。
+- **旧页面拦截（小管家 #141898，替掉之前的双写 src）**：
+  - 前端请求 `mp-ai`、`mp-import` 都带 `cap: "path"`；
+  - 服务端没收到这个标记（旧页面），就不生成照片、不导入、不写记录，回 426 `{ error: "refresh", message: "请刷新页面" }`；
+  - 朗读、`sign`、别的任务不拦。
+- `js/app.js`：四段改动，外加两处 `cap: "path"`。
   1. 加 `signedSrc` / `flushSign`；
   2. `photoSrc` 认 `path`；
   3. `needsPhoto` 认 `path`；
@@ -34,6 +38,14 @@ await M.click("#nav-menu"); await M.waitForTimeout(500);
 check("私有存储：path 照片换成临时链接显示", await M.evaluate(() => [...document.querySelectorAll('#menu-list img[data-dish="番茄炒蛋"]')].some((i) => /#f0123456789abcdef01234567\/test\.jpg$/.test(i.src))) && (aiCalls.sign || 0) >= 1);
 await M.evaluate(() => MPStore.del("photo:番茄炒蛋"));
 ```
+
+旧页面拦截那条（小管家 #141898），也在 `tests/smoke.mjs` 里手工加：
+
+1. 在 `mp-ai` 假路由的 `if (b.task === "photo")` 前面加一行：没带 `cap: "path"` 的回 426。
+2. 在 `mp-import` 假路由的开头加同样的拦截。
+3. 加一条检查：另开一页，不带 cap 直接 POST 生成照片和导入，都拿到 426「请刷新页面」，而且 `photo:*` 记录数不变。
+
+具体写法照 `batch2-buy-split` 上 `tests/smoke.mjs` 里搜「#141898」的那几处。
 
 smoke 全过再 `git push origin privacy-hotfix`。
 

@@ -2339,7 +2339,7 @@
     return fetch(CFG.supabaseUrl + "/functions/v1/mp-import", {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: CFG.supabaseKey },
-      body: JSON.stringify({ h: S.household(), url: text, me: ui.me }),
+      body: JSON.stringify({ h: S.household(), url: text, me: ui.me, cap: "path" }),
       signal: ctl ? ctl.signal : undefined
     }).then(function (r) {
       clearTimeout(timer);
@@ -3078,7 +3078,8 @@
     return fetch(CFG.supabaseUrl + "/functions/v1/mp-ai", {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: CFG.supabaseKey },
-      body: JSON.stringify(Object.assign({ h: S.household(), task: task }, payload)),
+      // cap: "path"：告诉服务端这个页面认得只有 path 的照片记录（小管家 #141898）；旧页面没有这个标记，生成照片会被拦住
+      body: JSON.stringify(Object.assign({ h: S.household(), task: task, cap: "path" }, payload)),
       signal: ctl ? ctl.signal : undefined
     }).then(function (r) {
       clearTimeout(timer);

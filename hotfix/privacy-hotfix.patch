@@ -22,7 +22,7 @@ diff --git a/supabase/functions/mp-ai/index.ts b/supabase/functions/mp-ai/index.
 
  const RECIPE_SCHEMA = {
    type: "object",
-@@ -346,6 +360,17 @@ Deno.serve(async (req) => {
+@@ -346,6 +360,19 @@ Deno.serve(async (req) => {
      return "text" in r ? json(r) : json({ error: r.error }, r.status);
    }
 
@@ -37,25 +37,25 @@ diff --git a/supabase/functions/mp-ai/index.ts b/supabase/functions/mp-ai/index.
 +    for (const x of data || []) if (x.path && x.signedUrl && !x.error) urls[x.path] = x.signedUrl;
 +    return json({ urls, ttl: SIGN_TTL });
 +  }
++  // 旧页面（没带 cap: "path"）认不得只有 path 的照片记录：不生成、不写记录，让它刷新（小管家 #141898）
++  if (body.task === "photo" && body.cap !== "path") return json({ error: "refresh", message: "请刷新页面" }, 426);
    // 生成菜品照：存进 mp-photos，再写进家里的同步库（全家手机都能看到）
    if (body.task === "photo") {
      const name = String(body.name || "").trim().slice(0, 30);
-@@ -372,12 +397,15 @@ Deno.serve(async (req) => {
+@@ -372,12 +399,12 @@ Deno.serve(async (req) => {
          bytes = await im.encodeJPEG(80);
          type = "image/jpeg";
        } catch (e) { console.error("compress failed", (e as Error).message); }
 -      const path = `${h}/${await sha1(name + Date.now())}.${type.includes("jpeg") ? "jpg" : type.includes("webp") ? "webp" : "png"}`;
-+      // 路径不再带家庭密钥（小管家 #140779 ②）：<家庭目录>/<随机 id>；看的时候走 task "sign" 换临时链接
++      // 路径不再带家庭密钥（小管家 #140779 ②）：<家庭目录>/<随机 id>；记录里只存 path，看的时候走 task "sign" 换临时链接
 +      const path = `${await famDir(h)}/${crypto.randomUUID()}.${type.includes("jpeg") ? "jpg" : type.includes("webp") ? "webp" : "png"}`;
        const up = await sb.storage.from("mp-photos").upload(path, bytes, { contentType: type, upsert: true });
        if (up.error) throw new HttpErr(502, "upload " + up.error.message);
-+      // 过渡期（小管家 #141892 ③）：path 和公开地址 src 一起写，线上旧前端（只认 src）、没更新的手机照样能看；
-+      // PHOTOS-PRIVATE.md 第 3 步挪旧图、改记录时去掉 src，第 4 步再改私有
-       const src = sb.storage.from("mp-photos").getPublicUrl(path).data.publicUrl;
+-      const src = sb.storage.from("mp-photos").getPublicUrl(path).data.publicUrl;
 -      await sb.rpc("mp_push", { h, items: [{ id: "photo:" + name, data: { src, ai: true, t: Date.now() }, by: "ai" }] });
 -      return json({ src, looks, bytes: bytes.length });
-+      await sb.rpc("mp_push", { h, items: [{ id: "photo:" + name, data: { path, src, ai: true, t: Date.now() }, by: "ai" }] });
-+      return json({ path, src, looks, bytes: bytes.length });
++      await sb.rpc("mp_push", { h, items: [{ id: "photo:" + name, data: { path, ai: true, t: Date.now() }, by: "ai" }] });
++      return json({ path, looks, bytes: bytes.length });
      } catch (e) {
        console.error("photo error", (e as Error).message);
        // 家里人点「AI 画一张 / 再换一张」的：失败了原来的照片留着；自动配图的才记「失败」（24 小时内不再自动试）
@@ -88,7 +88,14 @@ diff --git a/supabase/functions/mp-ai/index.ts b/supabase/functions/mp-ai/index.
 diff --git a/supabase/functions/mp-import/index.ts b/supabase/functions/mp-import/index.ts
 --- a/supabase/functions/mp-import/index.ts
 +++ b/supabase/functions/mp-import/index.ts
-@@ -271,7 +271,7 @@ Deno.serve(async (req) => {
+@@ -219,4 +219,6 @@ Deno.serve(async (req) => {
+   const { data: home } = await sb.from("mp_households").select("id").eq("id", h).maybeSingle();
+   if (!home) return json({ error: "unknown household" }, 403);
++  // 旧页面（没带 cap: "path"）认不得只有 path 的照片记录：不导入、不写记录，让它刷新（小管家 #141898）
++  if (body.cap !== "path" && !body.debug) return json({ error: "refresh", message: "请刷新页面" }, 426);
+   if (!KEYS.length) return json({ error: "no_key" }, 503);
+
+@@ -271,7 +273,7 @@ Deno.serve(async (req) => {
    if (!out.ok || !out.steps.length) return json({ error: "not_recipe", why: out.why || "这条看不出是在教做菜", ...(body.debug ? { note: n, out, errs } : {}) }, 422);
 
    // 封面存进 mp-photos（小红书图片地址会过期，存一份自己的）
@@ -121,13 +128,12 @@ diff --git a/supabase/functions/mp-import/index.ts b/supabase/functions/mp-impor
          }
        }
      } catch (e) { errs.push("cover: " + (e as Error).message.slice(0, 120)); }
-@@ -307,7 +319,8 @@ Deno.serve(async (req) => {
+@@ -307,7 +321,7 @@ Deno.serve(async (req) => {
          const dish: Record<string, unknown> = { name: out.name, meal: out.meal, cat: out.cat || "meat", ings: out.ings, steps: out.steps, order: -Math.round(now / 1000), link: url, xhsAt: now, xhsBy: who };
          if (out.prep) dish.prep = out.prep;
          const items: unknown[] = [{ id: "dish:" + out.name, data: dish, by: who }];
 -        if (photo) items.push({ id: "photo:" + out.name, data: { src: photo, from: "xhs", t: now }, by: who });
-+        // 过渡期（小管家 #141892 ③）：path 和公开地址 src 一起写，旧前端也能看；第 3 步改记录时去掉 src
-+        if (photoPath) items.push({ id: "photo:" + out.name, data: { path: photoPath, src: sb.storage.from("mp-photos").getPublicUrl(photoPath).data.publicUrl, from: "xhs", t: now }, by: who });
++        if (photoPath) items.push({ id: "photo:" + out.name, data: { path: photoPath, from: "xhs", t: now }, by: who });
          items.push({ id: "log:" + now + "-xhs" + Math.random().toString(36).slice(2, 6), data: { t: now, who, text: "菜谱里加了新菜：" + out.name + "（小红书）" }, by: who });
          const r = await sb.rpc("mp_push", { h, items });
          if (r.error) errs.push("save: " + r.error.message); else saved = true;
@@ -182,6 +188,15 @@ diff --git a/js/app.js b/js/app.js
      if (p && p.src && !failedImg[p.src]) return p.src;
      // App 自带的实拍照片（有授权，作者见「我的」→「图片来源」）
      var b = (window.MP_PHOTOS || {})[name];
+@@ -2190,7 +2211,7 @@
+     return fetch(CFG.supabaseUrl + "/functions/v1/mp-import", {
+       method: "POST",
+       headers: { "Content-Type": "application/json", apikey: CFG.supabaseKey },
+-      body: JSON.stringify({ h: S.household(), url: text, me: ui.me }),
++      body: JSON.stringify({ h: S.household(), url: text, me: ui.me, cap: "path" }),
+       signal: ctl ? ctl.signal : undefined
+     }).then(function (r) {
+       clearTimeout(timer);
 @@ -2333,7 +2354,8 @@
        if (r.prep) nd.prep = r.prep;
        var ops = [{ id: "dish:" + name, data: nd }];
@@ -192,6 +207,16 @@ diff --git a/js/app.js b/js/app.js
        S.putMany(ops);
        log(cur ? "「" + name + "」换成了小红书上的做法" : "菜谱里加了新菜：" + name + "（小红书）");
        linkJob = null;
+@@ -2930,7 +2952,8 @@
+     return fetch(CFG.supabaseUrl + "/functions/v1/mp-ai", {
+       method: "POST",
+       headers: { "Content-Type": "application/json", apikey: CFG.supabaseKey },
+-      body: JSON.stringify(Object.assign({ h: S.household(), task: task }, payload)),
++      // cap: "path"：告诉服务端这个页面认得只有 path 的照片记录（小管家 #141898）；旧页面没有这个标记，生成照片会被拦住
++      body: JSON.stringify(Object.assign({ h: S.household(), task: task, cap: "path" }, payload)),
+       signal: ctl ? ctl.signal : undefined
+     }).then(function (r) {
+       clearTimeout(timer);
 diff --git a/tests/smoke.mjs b/tests/smoke.mjs
 --- a/tests/smoke.mjs
 +++ b/tests/smoke.mjs
