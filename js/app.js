@@ -779,7 +779,7 @@
     if (laterBtn) chip.appendChild(btn("later-btn", w.later ? "拿回来" : "以后再做", function (e) { e.stopPropagation(); setLater(w, !w.later); }, (w.later ? "拿回来：" : "以后再做：") + w.dish));
     if (canRemove) {
       // 自己点的：随时能补备注、改备注
-      chip.appendChild(btn("note-btn", w.note ? "改备注" : "📝 备注", function (e) { e.stopPropagation(); openWishNote(w); }, (w.note ? "改备注：" : "加备注：") + w.dish));
+      chip.appendChild(btn("note-btn", w.note ? "改备注" : "备注", function (e) { e.stopPropagation(); openWishNote(w); }, (w.note ? "改备注：" : "加备注：") + w.dish));
       var x = btn("x", "×", function (e) {
         e.stopPropagation();
         S.del(w.id);
@@ -947,7 +947,7 @@
       }));
     }
     sin.addEventListener("input", showFound);
-    rest.appendChild(btn("rec-inline", "✨ 帮我想新菜", function () {
+    rest.appendChild(btn("rec-inline", "帮我想新菜", function () {
       openRecommend({ meal: "dinner", pickText: "要这道，定进" + dayName(id), onPick: function (r) { addRec(r); choose(r.name); }, back: function () { openDinnerPicker(replaceIdx, id); } });
     }));
     sheet.appendChild(rest);
@@ -988,7 +988,7 @@
     $("cook-when").textContent = d.rel || d.short;
     $("cook-date").textContent = d.md + " " + d.weekday;
     $("cook-meta").innerHTML = dayMetaHTML(id);
-    if (!reading) $("read-btn").textContent = "🔊 把" + dayName(id) + "的安排读给我听";
+    if (!reading) $("read-btn").textContent = "把" + dayName(id) + "的安排读给我听";
     prepareTts();
     var box = $("morning"); box.innerHTML = "";
     if (eveningTomorrow(id) && dinner(id).length) {
@@ -1062,7 +1062,7 @@
     reading = false;
     try { speechSynthesis.cancel(); } catch (e) {}
     if (readAudio) { try { readAudio.pause(); } catch (e) {} }
-    $("read-btn").textContent = "🔊 再读一遍";
+    $("read-btn").textContent = "再读一遍";
   }
   function phoneVoice(text) {
     if (!window.speechSynthesis) { stopReading(); return; }
@@ -1321,11 +1321,11 @@
     var pvs = prevBfPicks(id, ui.me).filter(function (n) { return n !== D.BF_ANY && (!dish(n) || stockOf(n) !== "out"); });
     if (pvs.length && pvs.join("、") !== cur.join("、")) sp.appendChild(btn("bf-same", "同上次：" + pvs.join("、"), function () { setBreakfastList(id, pvs, nf.value()); }));
     [D.BF_ANY, D.BF_SKIP].forEach(function (n) {
-      sp.appendChild(btn(cur[0] === n ? "on" : "", n === D.BF_ANY ? "🤲 随便" : "🙅 这天不吃", function () { setBreakfast(id, n, n === D.BF_SKIP ? "" : nf.value()); }));
+      sp.appendChild(btn(cur[0] === n ? "on" : "", n === D.BF_ANY ? "随便" : "这天不吃", function () { setBreakfast(id, n, n === D.BF_SKIP ? "" : nf.value()); }));
     });
     sheet.appendChild(sp);
     sheet.appendChild(el("h4", null, "上面没有？"));
-    sheet.appendChild(btn("plan-empty bf-new-btn", "🌅 想吃新的早饭（家里还没有的）", function () { openNewBfWish(function () { openBreakfast(id, sel); }); }));
+    sheet.appendChild(btn("plan-empty bf-new-btn", "想吃新的早饭（家里还没有的）", function () { openNewBfWish(function () { openBreakfast(id, sel); }); }));
     sheet.appendChild(closeBtn("先不定，返回"));
     openSheet();
   }
@@ -1363,7 +1363,7 @@
     var who = ws.map(function (w) { return pname(w.person); }).join("、");
     sheet.innerHTML = "<h3>" + esc(name) + "</h3>" + '<p class="sheet-sub">' + esc(who || "有人") + "想吃的早饭，家里还没有。</p>";
     if (isMom()) {
-      sheet.appendChild(btn("sheet-close", "🛒 加到买菜清单", function () { addCustom(name, ""); closeSheet(); }));
+      sheet.appendChild(btn("sheet-close", "加到买菜清单", function () { addCustom(name, ""); closeSheet(); }));
       sheet.appendChild(btn("sheet-cta", "✓ 家里有了，可以点了", function () {
         var d = dish(name) || { name: name, meal: "breakfast", cat: guessCat(name), ings: [], steps: [], order: newOrder() };
         var nd = Object.assign({}, d, { meal: d.meal === "dinner" ? "both" : d.meal }); delete nd.stock;
@@ -1462,7 +1462,7 @@
       }));
     }
     input.addEventListener("input", showFound);
-    rest.appendChild(btn("rec-inline", "✨ 帮我想新菜", function () {
+    rest.appendChild(btn("rec-inline", "帮我想新菜", function () {
       openRecommend({ meal: "dinner", pickText: "想吃这道", onPick: function (r) { addRec(r); openCravePicker(r.name, true); }, back: openOrderSheet });
     }));
     rest.appendChild(el("h4", null, "从菜谱里挑"));
@@ -2271,7 +2271,7 @@
     sheet.appendChild(el("label", "f", "怎么做"));
     var steps = el("textarea", "add-input"); steps.value = (d.steps || []).join("\n"); steps.setAttribute("aria-label", "做法");
     sheet.appendChild(steps);
-    var aiB = btn("ai-btn", "✨ 让 AI 重新写配料和做法", function () { aiFill(name, d.meal === "breakfast" ? "breakfast" : "dinner", ings, steps, aiB); });
+    var aiB = btn("ai-btn", "让 AI 重新写配料和做法", function () { aiFill(name, d.meal === "breakfast" ? "breakfast" : "dinner", ings, steps, aiB); });
     sheet.appendChild(aiB);
     sheet.appendChild(el("label", "f", "提前备（可以不写）"));
     var prep = el("input", "add-input"); prep.type = "text"; prep.value = d.prep || ""; prep.placeholder = "比如：鱼当天买新鲜的"; prep.setAttribute("aria-label", "提前备");
@@ -2306,7 +2306,7 @@
     sheet.appendChild(el("label", "f", "怎么做（可以不写）"));
     var steps = el("textarea", "add-input"); steps.value = st.steps; steps.setAttribute("aria-label", "做法");
     sheet.appendChild(steps);
-    var aiB = btn("ai-btn", "✨ 让 AI 写配料和做法", function () { aiFill(input.value, st.meal, ings, steps, aiB); });
+    var aiB = btn("ai-btn", "让 AI 写配料和做法", function () { aiFill(input.value, st.meal, ings, steps, aiB); });
     sheet.insertBefore(aiB, sheet.querySelectorAll("label.f")[0]);
     sheet.appendChild(btn("sheet-cta", "下一步：确认", function () {
       var name = trim(input.value);
@@ -2392,7 +2392,7 @@
     input.style.minHeight = "84px";
     sheet.appendChild(input);
     if (navigator.clipboard && navigator.clipboard.readText) {
-      sheet.appendChild(btn("mini-btn", "📋 粘贴", function () {
+      sheet.appendChild(btn("mini-btn", "粘贴", function () {
         navigator.clipboard.readText().then(function (t) { if (t) input.value = t; }).catch(function () { input.focus(); });
       }));
     }
@@ -2568,7 +2568,7 @@
       card.appendChild(acts);
       sheet.appendChild(card);
     });
-    if (!rec.loading) sheet.appendChild(btn("sheet-cta", "🔄 换一批", function () { fetchRec(); sheet.scrollTop = 0; }));
+    if (!rec.loading) sheet.appendChild(btn("sheet-cta", "换一批", function () { fetchRec(); sheet.scrollTop = 0; }));
     sheet.appendChild(rec.ctx.back ? btn("sheet-close", "← 返回", rec.ctx.back) : closeBtn("返回"));
   }
   function renderRecDetail(r) {
@@ -2902,7 +2902,7 @@
     var src = avatarSrc(p.id);
     card.appendChild(el("div", "profile-head", (src ? '<img class="big-avatar" src="' + esc(src) + '" alt="' + esc(p.name) + '的头像">' : '<div class="big-avatar ' + p.cls + '">' + esc(p.initial) + "</div>") +
       '<div class="profile-name">' + esc(p.name) + "<small>" + esc(p.sub) + "</small></div>"));
-    card.appendChild(btn("sheet-cta", "📷 换头像", function () { pickPhoto({ kind: "avatar", id: p.id }); }));
+    card.appendChild(btn("sheet-cta", "换头像", function () { pickPhoto({ kind: "avatar", id: p.id }); }));
     if (src) card.appendChild(btn("sheet-close", "用回默认头像", function () { S.del("avatar:" + p.id); toast("换回默认头像了"); }));
     var who = $("profile-who"); who.innerHTML = "";
     D.PEOPLE.forEach(function (x) {
@@ -3495,13 +3495,13 @@
         box.appendChild(btn("sheet-close", "发一条试试", function () { notifyFn("test", { who: ui.me }).then(function (r) { toast(r.sent ? "发了，看看手机上面" : "没发出去，关掉再打开一次"); }, function () { toast("没发出去，等一下再试"); }); }));
         box.appendChild(btn("sheet-close", "关掉通知", disableNotify));
       } else if (st === "need-home") {
-        box.appendChild(btn("sheet-cta", "🔔 怎么打开通知", showHomeScreenHelp));
+        box.appendChild(btn("sheet-cta", "怎么打开通知", showHomeScreenHelp));
       } else if (st === "denied") {
         box.appendChild(el("div", "home-sum away", "通知被关掉了。到手机「设置」→「通知」→「爱心厨房」里打开。"));
       } else if (st === "unsupported") {
         box.appendChild(el("div", "home-sum away", "这部手机或浏览器收不了通知。"));
       } else if (st === "off") {
-        box.appendChild(btn("sheet-cta", "🔔 打开通知", enableNotify));
+        box.appendChild(btn("sheet-cta", "打开通知", enableNotify));
       }
     }
     // 首页上面的提示条：还没打开、也没点过「以后再说」才显示

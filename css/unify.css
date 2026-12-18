@@ -105,6 +105,30 @@
   -webkit-mask-composite: source-in; mask-image: linear-gradient(#000 55%, transparent 100%), linear-gradient(90deg, transparent 0, #000 22%); mask-composite: intersect; }
 .hm-fade .hm-vt { background: #fbf1de; padding: 14px 10px 16px; border-radius: 0 0 6px 0; left: 0 !important; top: 0 !important; text-shadow: none !important; }
 
+/* ---------- 第 1 项收尾：所有弹出单子、照着做、我的安排的小卡，跟首页一个样子 ---------- */
+.sheet { background: #fbf6ea !important; color: var(--u-ink) !important; }
+.sheet h3 { font: 700 24px/1.3 var(--u-serif) !important; color: var(--u-ink) !important; }
+.sheet .sheet-sub, .sheet .assist-hint { color: var(--u-mut) !important; }
+.sheet .sheet-close { background: none !important; border: 1px solid var(--u-line) !important; box-shadow: none !important; color: var(--u-ink) !important; border-radius: 24px !important; }
+.sheet .pick-card, .sheet .rec-card { background: var(--u-paper) !important; border: 1px solid var(--u-line) !important; box-shadow: none !important; border-radius: 14px !important; }
+.sheet .pick-card.picked, .sheet .pick-card[aria-pressed="true"] { border-color: var(--u-ac) !important; box-shadow: inset 0 0 0 2px var(--u-ac) !important; }
+.sheet .pk-name { color: var(--u-ink) !important; font-family: var(--u-serif) !important; }
+.sheet .pk-from { color: var(--u-ac) !important; }
+.sheet .filter-chip, .sheet .g-count-btn, .sheet .thanks-chip, .sheet .crave-btn, .sheet .bf-special button, .sheet .bf-same, .sheet .note-toggle, .sheet .rec-inline, .sheet .plan-empty, .sheet .ai-btn {
+  background: var(--u-paper) !important; border: 1px solid var(--u-line) !important; box-shadow: none !important; color: var(--u-ink) !important; border-radius: 20px !important; }
+.sheet .filter-chip.on, .sheet .g-count-btn.on, .sheet .crave-btn.on, .sheet .bf-special button.on, .sheet .thanks-chip.on { background: var(--u-ac) !important; border-color: var(--u-ac) !important; color: #fffaf0 !important; }
+.sheet .add-input, .sheet textarea { background: #fffaf0 !important; border: 1px solid var(--u-line) !important; box-shadow: none !important; border-radius: 14px !important; }
+/* 照着做的菜卡、我的安排的小卡：去彩色底和粗边 */
+#view-today .m-dish, #view-family .sum-item, #view-family .d-row, #view-today .bs-line, #view-today .dish-row { background: none !important; box-shadow: none !important; border: 0 !important; border-bottom: 1px solid var(--u-line) !important; border-radius: 0 !important; }
+#view-today .m-name, #view-family .sum-val { font-family: var(--u-serif) !important; color: var(--u-ink) !important; }
+#view-today .tonight-prep, #view-today #tonight-check { background: #f5e4c6 !important; border: 0 !important; border-left: 3px solid #b8321f !important; box-shadow: none !important; border-radius: 0 !important; }
+#view-family .sum-ic { display: none !important; }
+#cook-area .day-head, #view-family .day-head { background: none !important; border: 0 !important; box-shadow: none !important; border-radius: 0 !important; padding: 4px 0 !important; }
+#cook-area .day-when, #cook-area .day-date, #view-family .day-date { font-family: var(--u-serif) !important; color: var(--u-ink) !important; }
+#view-today .m-dish .hero { border-radius: 10px !important; box-shadow: none !important; max-height: 200px !important; height: 200px !important; width: 100% !important; object-fit: cover; }
+#view-today .day-big, #view-family .day-big { background: none !important; border: 0 !important; border-bottom: 1px solid var(--u-line) !important; box-shadow: none !important; border-radius: 0 !important; }
+#view-today .day-big *, #view-family .day-big * { font-family: var(--u-serif); }
+
 /* ---------- 书签和信笺（返工⑦） ---------- */
 .bm-sb, .bm-pk { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; margin: 6px 0 0 34px; padding: 0 14px; border: 1px solid #e6d5b8; border-radius: 20px; background: #fbf3e2; font: 600 15px inherit; font-family: inherit; color: #b8321f; cursor: pointer; }
 .bm-sb::before { content: ""; width: 10px; height: 18px; background: #b8321f; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%); }
