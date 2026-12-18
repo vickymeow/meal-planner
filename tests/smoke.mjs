@@ -237,6 +237,8 @@ check("首页栏目有 谁来吃 / 近况", hmHd.some((t) => t.startsWith("谁�
 // 返工（Vicky #140456、Codex #140457）：说明文字拿掉；没定菜时「X还没定菜」+「选晚饭」在首屏；早餐写「选我的早餐」
 const hmAll = await M.locator("#home-root").innerText();
 check("返工：首页没有「按平时四人」「还没人改」「点自己的头像」「默认做」这类说明", !/按平时|还没人改|点自己的头像|默认做/.test(hmAll));
+check("Vicky #142163：没定菜时空盘是原来的大盘子（不缩小），「选晚饭」压在盘子上", await M.evaluate(() => { const ep = document.querySelector("#home-root .hm-tb .hm-ep"), nd = document.querySelector("#home-root .hm-tb .hm-nodn.on-plate"), tb = document.querySelector("#home-root .hm-tb"); return !!ep && ep.getBoundingClientRect().width >= 280 && tb.getBoundingClientRect().height >= 400 && !!nd && tb.contains(nd); }), await M.evaluate(() => { const ep = document.querySelector("#home-root .hm-tb .hm-ep"); return ep ? Math.round(ep.getBoundingClientRect().width) + "px" : "无空盘"; }));
+await M.screenshot({ path: `${SHOTS}/29-home-empty-big.png` });
 check("返工：没定菜，「今天还没定菜」和「选晚饭」在首屏", /今天还没定菜/.test(await M.locator("#home-root .hm-nodn").innerText()) && await M.evaluate(() => { const b = document.querySelector('#home-root .hm-nodn [data-act="add"]').getBoundingClientRect(); return b.bottom <= innerHeight - 90; }));
 check("返工：「谁来吃」标题后写总人数，人数只说一次", /谁来吃\s*四人/.test(await M.locator("#home-root .hm-din .hm-hd").innerText()) && !/四人/.test(await M.locator("#home-root .hm-su").innerText()));
 check("返工：妈妈首页早点写「选我的早餐」", /选我的早餐/.test(await M.locator("#home-root .hm-bf").innerText()) && !/改我自己的早饭/.test(hmAll));
@@ -1242,7 +1244,8 @@ await toWeek(B1); await B1.waitForTimeout(150);
 await B1.click("#tab-cook"); await B1.waitForTimeout(250);
 const tp = await B1.locator("#morning .tonight-prep").innerText().catch(() => "");
 check("晚上打开照着做，最上面写今晚先备什么、还差几样", /今晚先备/.test(tp) && /番茄提前拿出来/.test(tp) && /还差 \d+ 样没买/.test(tp), tp.replace(/\n/g, " "));
-check("照着做写清人数：预计几人、谁不在", /预计三人，小陈不在/.test(await B1.locator("#morning").innerText()));
+{ const mt = await B1.locator("#morning").innerText(); // 前面别的测试可能在同一天加过客人（看跑测试的日子），人数不写死：家里三人在家，有客人就加上
+check("照着做写清人数：预计几人、谁不在", /预计三人，小陈不在/.test(mt) || /预计[四五六七八九十]+人，小陈不在，客人 \d+ 位/.test(mt),mt.replace(/\n/g, " ").slice(0, 300)); }
 await B1.click("#tab-plan"); await B1.waitForTimeout(200);
 await B1.locator("#day-strip .day-chip").nth(1).click().catch(() => {}); await B1.waitForTimeout(150);
 await B1.evaluate(() => { const b = document.querySelector("#dinner-plan .add-dish, #dinner-plan .plan-empty"); b && b.click(); });

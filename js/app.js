@@ -1874,12 +1874,12 @@
     if (hot) h += '<div class="hm-fade"><button type="button" class="hm-fi" data-act="recipe" data-name="' + attr(hot) + '" aria-label="' + attr(hot) + '"><img' + (photoView(hot) === "raw" ? ' class="is-raw"' : "") + ' src="' + esc(photoSrc(hot)) + '" alt=""></button><h1 class="hm-vt" aria-label="' + attr(homeDayWord(id) + title) + '"><span>' + esc(homeDayWord(id)) + "</span><span>" + esc(title) + "</span></h1></div>";
     else h += '<div class="hm-tb n' + Math.min(dn.length, 4) + (dn.length ? "" : " empty") + '"><h1 class="hm-vt" aria-label="' + attr(homeDayWord(id) + title) + '"><span>' + esc(homeDayWord(id)) + "</span><span>" + esc(title) + "</span></h1>" +
       // 盘子包在 .hm-tbi 里：短屏整块按比例缩小（标题不缩），菜名和「做好了」留在首屏（Codex #140808 ①）
-      '<div class="hm-tbi">' + (dn.length ? dn.slice(0, 4).map(function (n, k) { return '<button type="button" class="hm-plate p' + k + '" data-act="recipe" data-name="' + attr(n) + '" aria-label="' + attr(n) + '">' + dishMedia(n, "hm-pl") + "</button>"; }).join("") : EMPTY_PLATE) + "</div></div>";
+      '<div class="hm-tbi">' + (dn.length ? dn.slice(0, 4).map(function (n, k) { return '<button type="button" class="hm-plate p' + k + '" data-act="recipe" data-name="' + attr(n) + '" aria-label="' + attr(n) + '">' + dishMedia(n, "hm-pl") + "</button>"; }).join("") : EMPTY_PLATE) + "</div>" +
+      // 没定菜（Vicky #142163）：空盘回到原来的大盘子；「X还没定菜」和「选晚饭」压在大盘子左下，不往下挤
+      (dn.length ? "" : '<div class="hm-nodn on-plate"><b>' + esc(dayName(id)) + "还没定菜</b>" + (mom ? '<button type="button" class="hm-go" data-act="add">选晚饭</button>' : '<button type="button" class="hm-go" data-act="order">添一道想吃的</button>') + "</div>") + "</div>";
     // 人数只在「谁来吃」里说一次（Codex #140457 ③），这里只写日子
     var lu = lunarText(dayInfo(id).date);
     h += '<p class="hm-su"><b>' + esc(fullDateText(id)) + "</b>" + (lu ? '<span class="hm-lu">' + esc(lu) + "</span>" : "") + "</p>";
-    // 没定菜：空盘缩小，「X还没定菜」和「选晚饭」放首屏（Codex #140457 ①）
-    if (!dn.length) h += '<div class="hm-nodn"><b>' + esc(dayName(id)) + "还没定菜</b>" + (mom ? '<button type="button" class="hm-go" data-act="add">选晚饭</button>' : '<button type="button" class="hm-go" data-act="order">添一道想吃的</button>') + "</div>";
     if (pf) {
       var ptxt = pf.preps.length ? pf.preps.map(function (p) { return p.prep; }).join("；") : "不用提前准备";
       h += '<button type="button" class="hm-tp" data-act="toprep"><b>今晚备</b><span>' + esc(ptxt) + (pf.miss.length ? "<small>还差 " + pf.miss.length + " 样：" + esc(pf.miss.slice(0, 4).map(function (it) { return it.name; }).join("、") + (pf.miss.length > 4 ? "…" : "")) + "</small>" : "") + '</span><i aria-hidden="true">›</i></button>';
