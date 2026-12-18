@@ -1729,11 +1729,13 @@
   // =====================================================================
   function childName() { var m = S.get("meta:child"); return (m && m.name) || "小宝"; }
   var RELN = { vicky: "妈妈", chen: "爸爸", dad: "姥爷", mom: "姥姥" }; // 从孩子这边叫
+  // 正文只放原话（一个字不添，只把称呼「妈妈」换「姥姥」、句末补标点）；谁说的写在落款（小管家 #141212，照 mock）
   function noteLine(x) {
     if (x.preset) return x.text;
     var t = String(x.text || "").trim().replace(/妈妈/g, "姥姥");
-    return (x.by === "mom" ? "" : "姥姥，") + (RELN[x.by] || "") + (t.indexOf("我") !== -1 ? "说：" : "说") + t + (/[。！？!?~～…]$/.test(t) ? "" : "。");
+    return t + (/[。！？!?~～…]$/.test(t) ? "" : "。");
   }
+  function noteSign(x) { return x.preset ? childName() + "替" + (RELN[x.by] || "") + "写" : (RELN[x.by] || "") + "说，" + childName() + "写"; }
   function notesFor(name, date) { return S.list("note:").map(function (x) { return Object.assign({ id: x.id }, x.data); }).filter(function (x) { return (!name || x.dish === name) && (!date || x.date === date); }).sort(function (a, b) { return (a.t || 0) - (b.t || 0); }); }
   function unreadNotes() { return notesFor().filter(function (x) { return !x.ok; }); }
   function drawKey(t) { return /小红花/.test(t) ? "fl" : /谢|辛苦|爱/.test(t) ? "g6" : /小时候|早上|早饭/.test(t) ? "g3" : /焦|饼|蛋/.test(t) ? "g2" : /拌饭|米饭|下饭/.test(t) ? "g4" : /汤|碗|鲜|藕/.test(t) ? "g1" : "g5"; }
@@ -1765,7 +1767,7 @@
   function paperHTML(x) {
     var di = dayInfo(x.date);
     return '<article class="bm-paper"><div class="bm-dd">' + (DOO[x.g] || DOO.g5) + '</div><p class="bm-ht">' + esc(noteLine(x)) + "</p>" +
-      "<footer><span>" + esc(x.dish) + "<br>" + esc(di.md) + "</span><b>" + esc(x.preset ? childName() + "替" + (RELN[x.by] || "") + "写" : childName() + " 写") + "</b></footer></article>";
+      "<footer><span>" + esc(x.dish) + "<br>" + esc(di.md) + "</span><b>" + esc(noteSign(x)) + "</b></footer></article>";
   }
   function presetLines(name) {
     return (isNewDish(name) ? ["今天又辛苦姥姥做新菜啦！"] : []).concat([name + "很好吃，送给姥姥一朵小红花。", name + "，下次还要！", "姥姥做的饭，我吃光光啦！", "姥姥辛苦啦，今天早点睡。"]);
@@ -1820,7 +1822,8 @@
         log("收好了" + who.join("、") + "的书签");
         closeSheet(); toast("收好了，" + who.join("、") + "会知道");
       }));
-      sheet.appendChild(closeBtn(last ? "夹回去" : "先不看了"));
+      // 未读时「先不看了 / 夹回去」是暂缓；已经读过、回头翻看的写「返回菜品」（Codex #141204）
+      sheet.appendChild(closeBtn(!unread ? "返回菜品" : last ? "夹回去" : "先不看了"));
       openSheet();
     }
     show();
