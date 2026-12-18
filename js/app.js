@@ -343,7 +343,7 @@
   var DEVICE = LS.get("mp:dev", null) || (function () { var d = rnd() + rnd(); LS.set("mp:dev", d); return d; })();
   function needsPhoto(name) {
     var p = S.get("photo:" + name);
-    if (p && p.src) return false;
+    if (p && (p.src || p.path)) return false;
     if ((window.MP_PHOTOS || {})[name]) return false;
     // 正在生成（别的手机也算）或刚失败过：先不重复要
     if (p && p.pending && Date.now() - (p.t || 0) < 3 * 60 * 1000) return false;
@@ -396,8 +396,29 @@
         again();
       });
   }
+  // 照片存储改私有（小管家 #140779 ①②）：新照片记录里存 path（不含家庭密钥），
+  // 看的时候找 mp-ai 换一个几小时就过期的临时链接；拿到之前先用自带照片，拿到了重画一次
+  var signed = {}, signWant = {}, signTimer = null;
+  function signedSrc(path) {
+    var s = signed[path];
+    if (s && s.exp > Date.now() + 60000) return s.url;
+    signWant[path] = 1;
+    if (!signTimer) signTimer = setTimeout(flushSign, 80);
+    return null;
+  }
+  function flushSign() {
+    signTimer = null;
+    var paths = Object.keys(signWant); signWant = {};
+    if (!paths.length || !S.household()) return;
+    ai("sign", { paths: paths.slice(0, 100) }).then(function (r) {
+      var got = r && r.urls || {}, exp = Date.now() + (r && r.ttl ? r.ttl * 1000 : 3 * 3600 * 1000);
+      Object.keys(got).forEach(function (p) { signed[p] = { url: got[p], exp: exp }; });
+      if (Object.keys(got).length) renderAll();
+    }, function () {});
+  }
   function photoSrc(name) {
     var p = S.get("photo:" + name);
+    if (p && p.path) { var su = signedSrc(p.path); if (su && !failedImg[su]) return su; }
     if (p && p.src && !failedImg[p.src]) return p.src;
     // App 自带的实拍照片（有授权，作者见「我的」→「图片来源」）
     var b = (window.MP_PHOTOS || {})[name];
@@ -1882,7 +1903,7 @@
     return fetch(CFG.supabaseUrl + "/functions/v1/mp-import", {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: CFG.supabaseKey },
-      body: JSON.stringify({ h: S.household(), url: text, me: ui.me }),
+      body: JSON.stringify({ h: S.household(), url: text, me: ui.me, cap: "path" }),
       signal: ctl ? ctl.signal : undefined
     }).then(function (r) {
       clearTimeout(timer);
@@ -2024,7 +2045,8 @@
       if (r.prep) nd.prep = r.prep;
       var ops = [{ id: "dish:" + name, data: nd }];
       var ph = S.get("photo:" + name);
-      if (r.photo && !(ph && ph.src && !ph.ai)) ops.push({ id: "photo:" + name, data: { src: r.photo, from: "xhs", t: Date.now() } });
+      // 新版 mp-import 回 photoPath（私有存储，记 path）；旧版只回公开地址 photo
+      if ((r.photoPath || r.photo) && !(ph && ph.src && !ph.ai)) ops.push({ id: "photo:" + name, data: r.photoPath ? { path: r.photoPath, from: "xhs", t: Date.now() } : { src: r.photo, from: "xhs", t: Date.now() } });
       S.putMany(ops);
       log(cur ? "「" + name + "」换成了小红书上的做法" : "菜谱里加了新菜：" + name + "（小红书）");
       linkJob = null;
@@ -2504,7 +2526,8 @@
     return fetch(CFG.supabaseUrl + "/functions/v1/mp-ai", {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: CFG.supabaseKey },
-      body: JSON.stringify(Object.assign({ h: S.household(), task: task }, payload)),
+      // cap: "path"：告诉服务端这个页面认得只有 path 的照片记录（小管家 #141898）；旧页面没有这个标记，生成照片会被拦住
+      body: JSON.stringify(Object.assign({ h: S.household(), task: task, cap: "path" }, payload)),
       signal: ctl ? ctl.signal : undefined
     }).then(function (r) {
       clearTimeout(timer);

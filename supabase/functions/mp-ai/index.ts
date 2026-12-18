@@ -236,6 +236,20 @@ async function sha1(s: string) {
   const d = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(s));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
 }
+// 家庭目录：每家一个独立随机 id，存在 mp_secrets 里 k = 'photodir:<家庭密钥>'（Codex #140780、#140819）。
+// 跟密钥没有计算关系：换密钥时把这一行改到新密钥名下，旧照片照样能签；旧密钥那一行删掉，就再也签不了
+async function famDir(h: string, sbc = sbAdmin()) {
+  const k = "photodir:" + h;
+  const { data } = await sbc.from("mp_secrets").select("v").eq("k", k).maybeSingle();
+  if (data?.v) return String(data.v);
+  const id = "f" + crypto.randomUUID().replace(/-/g, "").slice(0, 24);
+  await sbc.from("mp_secrets").upsert([{ k, v: id }], { onConflict: "k", ignoreDuplicates: true });
+  const { data: again } = await sbc.from("mp_secrets").select("v").eq("k", k).maybeSingle(); // 两台手机同时来，以先写进去的为准
+  return String(again?.v || id);
+}
+let _sbAdmin: ReturnType<typeof createClient> | null = null;
+function sbAdmin() { return _sbAdmin || (_sbAdmin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!)); }
+const SIGN_TTL = 6 * 3600; // 临时链接 6 小时过期
 
 const RECIPE_SCHEMA = {
   type: "object",
@@ -346,6 +360,19 @@ Deno.serve(async (req) => {
     return "text" in r ? json(r) : json({ error: r.error }, r.status);
   }
 
+  // 换临时链接（小管家 #140779 ①）：只给这个家目录下的文件签，几小时就过期；别家的、旧路径（带密钥的）一律不签
+  if (body.task === "sign") {
+    const dir = (await famDir(h)) + "/";
+    const paths = (Array.isArray(body.paths) ? body.paths : []).map(String).filter((p: string) => p.startsWith(dir) && !p.includes("..")).slice(0, 100);
+    if (!paths.length) return json({ urls: {}, ttl: SIGN_TTL });
+    const { data, error } = await sb.storage.from("mp-photos").createSignedUrls(paths, SIGN_TTL);
+    if (error) return json({ error: "sign_failed" }, 502);
+    const urls: Record<string, string> = {};
+    for (const x of data || []) if (x.path && x.signedUrl && !x.error) urls[x.path] = x.signedUrl;
+    return json({ urls, ttl: SIGN_TTL });
+  }
+  // 旧页面（没带 cap: "path"）认不得只有 path 的照片记录：不生成、不写记录，让它刷新（小管家 #141898）
+  if (body.task === "photo" && body.cap !== "path") return json({ error: "refresh", message: "请刷新页面" }, 426);
   // 生成菜品照：存进 mp-photos，再写进家里的同步库（全家手机都能看到）
   if (body.task === "photo") {
     const name = String(body.name || "").trim().slice(0, 30);
@@ -372,12 +399,12 @@ Deno.serve(async (req) => {
         bytes = await im.encodeJPEG(80);
         type = "image/jpeg";
       } catch (e) { console.error("compress failed", (e as Error).message); }
-      const path = `${h}/${await sha1(name + Date.now())}.${type.includes("jpeg") ? "jpg" : type.includes("webp") ? "webp" : "png"}`;
+      // 路径不再带家庭密钥（小管家 #140779 ②）：<家庭目录>/<随机 id>；记录里只存 path，看的时候走 task "sign" 换临时链接
+      const path = `${await famDir(h)}/${crypto.randomUUID()}.${type.includes("jpeg") ? "jpg" : type.includes("webp") ? "webp" : "png"}`;
       const up = await sb.storage.from("mp-photos").upload(path, bytes, { contentType: type, upsert: true });
       if (up.error) throw new HttpErr(502, "upload " + up.error.message);
-      const src = sb.storage.from("mp-photos").getPublicUrl(path).data.publicUrl;
-      await sb.rpc("mp_push", { h, items: [{ id: "photo:" + name, data: { src, ai: true, t: Date.now() }, by: "ai" }] });
-      return json({ src, looks, bytes: bytes.length });
+      await sb.rpc("mp_push", { h, items: [{ id: "photo:" + name, data: { path, ai: true, t: Date.now() }, by: "ai" }] });
+      return json({ path, looks, bytes: bytes.length });
     } catch (e) {
       console.error("photo error", (e as Error).message);
       // 家里人点「AI 画一张 / 再换一张」的：失败了原来的照片留着；自动配图的才记「失败」（24 小时内不再自动试）
@@ -390,9 +417,13 @@ Deno.serve(async (req) => {
   if (body.task === "tts") {
     const text = String(body.text || "").trim().slice(0, 500);
     if (!text) return json({ error: "no text" }, 400);
-    const path = `${h}/${await sha1(TTS_VOICE + "|" + text)}.wav`;
-    const pub = sb.storage.from("mp-tts").getPublicUrl(path).data.publicUrl;
-    try { const hd = await fetch(pub, { method: "HEAD" }); if (hd.ok) return json({ url: pub, cached: true }); } catch { /* 没存过 */ }
+    // 跟照片一样（小管家 #140817）：路径不带家庭密钥，用家庭目录；回给手机的是临时链接（存储改私有以后也能放）
+    const path = `${await famDir(h, sb)}/${await sha1(TTS_VOICE + "|" + text)}.wav`;
+    const signTts = async () => { const s = await sb.storage.from("mp-tts").createSignedUrl(path, SIGN_TTL); return s.data?.signedUrl || ""; };
+    try {
+      const ex = await sb.storage.from("mp-tts").list(path.split("/")[0], { search: path.split("/")[1], limit: 1 });
+      if (ex.data && ex.data.some((f) => f.name === path.split("/")[1])) { const u = await signTts(); if (u) return json({ url: u, cached: true }); }
+    } catch { /* 没存过 */ }
     try {
       const tmp = await tts(text);
       try {
@@ -400,7 +431,7 @@ Deno.serve(async (req) => {
         if (a.ok) {
           const bytes = new Uint8Array(await a.arrayBuffer());
           const up = await sb.storage.from("mp-tts").upload(path, bytes, { contentType: "audio/wav", upsert: true });
-          if (!up.error) return json({ url: pub });
+          if (!up.error) { const u = await signTts(); if (u) return json({ url: u }); }
           console.error("tts upload", up.error.message);
         }
       } catch (e) { console.error("tts store", (e as Error).message); }
