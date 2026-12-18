@@ -93,7 +93,8 @@ const M = mom.page, C = chen.page;
 const today = await M.evaluate(() => { const f = (k) => { const d = new Date(); d.setDate(d.getDate() + k); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }; return [f(0), f(1)]; });
 await M.evaluate(([d0, d1]) => {
   MPStore.put("dinner:" + d0, { dishes: ["红烧肉", "番茄炒蛋"] });
-  MPStore.put("dinner:" + d1, { dishes: ["清蒸鲈鱼"] });
+  // 明天也做番茄炒蛋：番茄有两笔用量（今晚、明晚），用来测「只勾一笔」（Codex #144057）
+  MPStore.put("dinner:" + d1, { dishes: ["清蒸鲈鱼", "番茄炒蛋"] });
   MPStore.put("photo:红烧肉", { path: "f0123456789abcdef01234567/test-hsr.jpg", ai: false, t: Date.now() });
 }, today);
 await sync(M, C);
@@ -180,7 +181,23 @@ await C.locator("#home-root .hm-days button").nth(0).click(); await C.waitForTim
   const seen = await row.count();
   if (seen) { await row.scrollIntoViewIfNeeded(); const st = row.locator(".b-state"); if (await st.count()) await st.first().click(); else await row.click(); await C.waitForTimeout(300); }
   const rowT = seen ? await row.innerText() : "";
-  await shot(C, "小陈", "共享购物清单勾一笔", "买菜页找到妈妈加的「牛奶 2 盒」，点一下勾掉", seen ? `看到妈妈加的牛奶；勾完写「${rowT.replace(/\n/g, " ").slice(0, 30)}」` : "没看到妈妈加的牛奶", !!seen && /买好了/.test(rowT));
+  await shot(C, "小陈", "共享购物清单勾掉牛奶", "买菜页找到妈妈加的「牛奶 2 盒」，点一下勾掉", seen ? `看到妈妈加的牛奶；勾完写「${rowT.replace(/\n/g, " ").slice(0, 30)}」` : "没看到妈妈加的牛奶", !!seen && /买好了/.test(rowT));
+}
+// Codex #144057：多笔用量只勾一餐——番茄今晚、明晚各一笔，小陈展开只勾第一笔
+const tomatoOf = (p) => p.locator("#buy-list .buy-row").filter({ has: p.locator(".b-name", { hasText: /^番茄/ }) }).first();
+{
+  if (!(await vis(C, "#buy-list"))) await C.click("#buy-toggle").catch(() => {});
+  const t = tomatoOf(C);
+  const has = await t.count();
+  let parts = 0, after = "";
+  if (has) {
+    await t.scrollIntoViewIfNeeded();
+    await t.locator(".split-btn").click().catch(() => {}); await C.waitForTimeout(200);
+    parts = await C.locator("#buy-list .buy-part").count();
+    if (parts) { await C.locator("#buy-list .buy-part").first().locator(".b-state").click(); await C.waitForTimeout(300); }
+    after = await t.innerText();
+  }
+  await shot(C, "小陈", "共享购物清单勾一笔", "番茄有今晚、明晚两笔，点「分开勾」只勾第一笔", has ? `列出 ${parts} 笔；勾完写「${after.replace(/\n/g, " ").slice(0, 40)}」` : "没找到番茄", parts === 2 && /还差/.test(after) && !/✓ 买好了/.test(after));
 }
 {
   await sync(C, M);
@@ -226,6 +243,19 @@ await M.locator("#home-root .hm-days button").nth(0).click(); await M.waitForTim
   await row.scrollIntoViewIfNeeded().catch(() => {});
   const rt = (await row.count()) ? await row.innerText() : "";
   await shot(M, "妈妈", "两边互看：牛奶已买", "妈妈看买菜页", /买好了/.test(rt) ? "牛奶已经是「买好了」（小陈勾的）" : "牛奶还没显示买好：" + rt.replace(/\n/g, " ").slice(0, 30), /买好了/.test(rt));
+  // 小陈只勾了番茄的一笔：妈妈这边另一笔还没勾，然后撤销
+  if (!(await vis(M, "#buy-list"))) await M.click("#buy-toggle").catch(() => {});
+  const t = tomatoOf(M);
+  const tt = (await t.count()) ? await t.innerText() : "";
+  await t.scrollIntoViewIfNeeded().catch(() => {});
+  await shot(M, "妈妈", "两边互看：番茄只勾了一笔", "妈妈刷新后看番茄那一行", tt ? `写「${tt.replace(/\n/g, " ").slice(0, 40)}」——另一笔还没勾` : "没找到番茄", /还差/.test(tt) && !/✓ 买好了/.test(tt));
+  if (tt) {
+    await t.locator(".split-btn").click().catch(() => {}); await M.waitForTimeout(200);
+    const b = M.locator("#buy-list .buy-part.bought .b-state").first();
+    if (await b.count()) { await b.click(); await M.waitForTimeout(300); }
+    const ut = await t.innerText();
+    await shot(M, "妈妈", "撤销那一笔", "展开番茄，把小陈勾的那一笔点回来", `写「${ut.replace(/\n/g, " ").slice(0, 40)}」，两笔都没勾`, !/还差/.test(ut) && !/✓ 买好了/.test(ut) && (await M.locator("#buy-list .buy-part.bought").count()) === 0);
+  }
 }
 {
   // 妈妈加的牛奶、妈妈收好书签 → 小陈刷新后能看到
@@ -254,8 +284,9 @@ h1 { font-size: 22px; margin: 0 0 6px; } h2 { font-size: 18px; margin: 0 0 10px;
 </style></head><body>
 <div class="pg" style="display:block"><h1>MealSea 第二批走查（两个角色）</h1>
 <p>代码：batch2-buy-split ${esc(sha)}。手机尺寸 iPhone 13。只用测试数据（测试家庭、本机假同步后端），没连正式家庭，没部署。</p>
-<p>妈妈：首页 → 谁来吃 → 定一周 → 菜谱 → 共享购物清单 → 做法页（成片 / 原片）→ 书签收件箱和信笺 → 回望。<br>小陈：首页 → 选我的早餐 → 共享购物清单勾一笔 → 夹一枚书签。<br>两边各开一个浏览器：妈妈加牛奶，小陈看到并勾掉；小陈点早饭、夹书签，妈妈刷新后看到。</p>
+<p>妈妈：首页 → 谁来吃 → 定一周 → 菜谱 → 共享购物清单 → 做法页（成片 / 原片）→ 书签收件箱和信笺 → 回望。<br>小陈：首页 → 选我的早餐 → 共享购物清单（勾掉牛奶；番茄两笔只勾一笔）→ 夹一枚书签。<br>两边各开一个浏览器：妈妈加牛奶，小陈看到并勾掉；小陈点早饭、只勾番茄一笔、夹书签，妈妈刷新后看到，再撤销那一笔。</p>
 <p>结果：共 ${steps.length} 页，${bad.length ? `<span class="no">${bad.length} 页有问题：${esc(bad.map((s) => s.n + " " + s.title).join("、"))}</span>` : '<span class="ok">都没问题</span>'}。脚本报错：${errs.length ? esc(errs.join("；")) : "无"}。</p>
+<p><b>分两栏说（Codex #144057）：</b>本机模拟同步——就是这份 PDF，两个浏览器共用本机假后端；Vercel 预览实测——这份里没有做，另算。</p>
 <p class="k">没测：真 iPhone（Safari 渲染、翻页、影子）、跨设备真机、正式 Muse、真照片抠图（这次不做）。照片是测试样图。</p></div>`;
 for (const s of steps) {
   const b64 = fs.readFileSync(s.file).toString("base64");
