@@ -2531,6 +2531,9 @@
     // 同名还没买的只留一条：换了店就是改那一条，不重复加
     var same = costcoItems().filter(function (it) { return it.name === name && !it.bought; })[0];
     if (same) {
+      qty = trim(qty);
+      // 份量不一样：先问保留哪个，写清要改到哪家店，可以不改（Codex #140646）
+      if (qty && qty !== (same.qty || "")) { askShopQty(same, qty, store); return true; }
       if (storeOf(same) === (store || STORE_NONE)) { toast("「" + name + "」已经在清单里了"); return false; }
       setShopStore(same, store); return true;
     }
@@ -2538,6 +2541,19 @@
     log("购物清单加了：" + name + (store ? "（" + store + "）" : ""));
     toast("加好了：" + name + (S.household() ? "" : "（只在这部手机）"));
     return true;
+  }
+  function askShopQty(it, qty, store) {
+    var to = store || STORE_NONE, old = it.qty || "没写多少";
+    sheet.innerHTML = "<h3>" + esc(it.name) + "已经在清单里了</h3>" + '<p class="sheet-sub">已有 ' + esc(old) + "，放在「" + esc(to) + "」。保留 " + esc(old) + "，还是改为 " + esc(qty) + "？</p>";
+    function save(q) {
+      var d = Object.assign({}, it); delete d.id; d.store = store || ""; d.qty = q;
+      S.put(it.id, d); log("购物清单：" + it.name + " " + q + "（" + to + "）"); toast(it.name + " " + q + "，放在" + to);
+      closeSheet();
+    }
+    sheet.appendChild(btn("sheet-cta shop-q-new", "改为 " + qty, function () { save(qty); }));
+    sheet.appendChild(btn("sheet-cta shop-q-old", "保留 " + old, function () { save(it.qty || ""); }));
+    sheet.appendChild(closeBtn("不改了"));
+    openSheet();
   }
   function setShopStore(it, store) {
     var d = Object.assign({}, it); delete d.id; d.store = store || "";

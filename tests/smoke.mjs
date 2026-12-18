@@ -1156,6 +1156,17 @@ check("返工⑥：点店名能收起", (await M.locator("#costco-list .buy-row"
 await M.locator('#costco-list .shop-hd[data-store="Costco"]').click(); await M.waitForTimeout(100);
 await M.locator("#costco-list .buy-row", { hasText: "电池" }).locator(".shop-mv").click(); await M.waitForTimeout(100);
 await M.locator(".sheet .shop-stores button", { hasText: "Safeway" }).click(); await M.waitForTimeout(150);
+// Codex #140646：同名份量不一样，先问保留哪个，写清目标店，可以不改
+await M.locator("#shop-store-row button", { hasText: "未指定" }).click();
+await M.fill("#costco-name", "牛奶"); await M.fill("#costco-qty", "2 盒"); await M.click("#costco-add-btn"); await M.waitForTimeout(150);
+await M.locator("#shop-store-row button", { hasText: "Costco" }).click();
+await M.fill("#costco-name", "牛奶"); await M.fill("#costco-qty", "1 盒"); await M.click("#costco-add-btn"); await M.waitForTimeout(150);
+const askTxt = await M.locator(".sheet").innerText();
+check("返工⑥：同名份量不同先问「已有 2 盒…改为 1 盒？」，写目标店", /已有 2 盒/.test(askTxt) && /改为 1 盒/.test(askTxt) && /Costco/.test(askTxt), askTxt.replace(/\n/g, " ").slice(0, 80));
+await M.locator(".sheet .shop-q-new").click(); await M.waitForTimeout(150);
+const milk = await M.evaluate(() => MPStore.list("co:").filter((x) => x.data.name === "牛奶" && !x.data.bought).map((x) => x.data.qty + "@" + x.data.store));
+check("返工⑥：选「改为 1 盒」只剩一条 1 盒，在 Costco", milk.length === 1 && milk[0] === "1 盒@Costco", JSON.stringify(milk));
+check("返工⑥：输入框和语音按钮叫「要买的东西」", (await M.locator("#costco-name").getAttribute("aria-label")) === "要买的东西" && /^说话输入要买的东西$/.test(await M.locator("#costco-voice").getAttribute("aria-label")));
 check("返工⑥：「换店」改到别的店", await M.evaluate(() => MPStore.list("co:").filter((x) => x.data.name === "电池").map((x) => x.data.store).join()) === "Safeway");
 
 check("妈妈手机没有脚本报错", mom.errors.length === 0, mom.errors.join(" | "));
