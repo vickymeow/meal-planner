@@ -1179,7 +1179,10 @@ await M.fill("#costco-name", "牛奶"); await M.fill("#costco-qty", "2 盒"); aw
 await M.locator("#shop-store-row button", { hasText: "Costco" }).click();
 await M.fill("#costco-name", "牛奶"); await M.fill("#costco-qty", "1 盒"); await M.click("#costco-add-btn"); await M.waitForTimeout(150);
 const askTxt = await M.locator(".sheet").innerText();
-check("返工⑥：同名份量不同先问「已有 2 盒…改为 1 盒？」，写目标店", /已有 2 盒/.test(askTxt) && /改为 1 盒/.test(askTxt) && /Costco/.test(askTxt), askTxt.replace(/\n/g, " ").slice(0, 80));
+check("返工⑥：跨店份量不同先问「未指定 已有牛奶 2 盒 / 要移到 Costco 吗？」", /未指定 已有牛奶 2 盒/.test(askTxt) && /要移到 Costco 吗/.test(askTxt) && /移过去，保留 2 盒/.test(askTxt) && /移过去，改为 1 盒/.test(askTxt), askTxt.replace(/\n/g, " ").slice(0, 100));
+await M.locator(".sheet .sheet-close", { hasText: "不改了" }).click(); await M.waitForTimeout(100);
+check("返工⑥：点「不改了」输入还在，方便改错", (await M.inputValue("#costco-name")) === "牛奶" && (await M.inputValue("#costco-qty")) === "1 盒");
+await M.click("#costco-add-btn"); await M.waitForTimeout(150);
 await M.locator(".sheet .shop-q-new").click(); await M.waitForTimeout(150);
 const milk = await M.evaluate(() => MPStore.list("co:").filter((x) => x.data.name === "牛奶" && !x.data.bought).map((x) => x.data.qty + "@" + x.data.store));
 check("返工⑥：选「改为 1 盒」只剩一条 1 盒，在 Costco", milk.length === 1 && milk[0] === "1 盒@Costco", JSON.stringify(milk));

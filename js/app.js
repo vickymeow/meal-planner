@@ -2560,7 +2560,7 @@
     if (same) {
       qty = trim(qty);
       // 份量不一样：先问保留哪个，写清要改到哪家店，可以不改（Codex #140646）
-      if (qty && qty !== (same.qty || "")) { askShopQty(same, qty, store); return true; }
+      if (qty && qty !== (same.qty || "")) { askShopQty(same, qty, store); return "ask"; } // 输入先留着，改了再清
       if (storeOf(same) === (store || STORE_NONE)) { toast("「" + name + "」已经在清单里了"); return false; }
       setShopStore(same, store); return true;
     }
@@ -2569,16 +2569,20 @@
     toast("加好了：" + name + (S.household() ? "" : "（只在这部手机）"));
     return true;
   }
+  // 同名份量不一样：先说清原来在哪家、多少（Codex #140745）。跨店写「Costco 已有牛奶 2 盒，要移到 Safeway 吗？」
+  // 返回 true 表示改了（清空输入框）；「不改了」保留输入，方便改错
   function askShopQty(it, qty, store) {
-    var to = store || STORE_NONE, old = it.qty || "没写多少";
-    sheet.innerHTML = "<h3>" + esc(it.name) + "已经在清单里了</h3>" + '<p class="sheet-sub">已有 ' + esc(old) + "，放在「" + esc(to) + "」。保留 " + esc(old) + "，还是改为 " + esc(qty) + "？</p>";
+    var from = storeOf(it), to = store || STORE_NONE, old = it.qty || "没写多少", move = from !== to;
+    sheet.innerHTML = "<h3>" + esc(from + " 已有" + it.name + " " + old) + "</h3>" +
+      '<p class="sheet-sub">' + (move ? "要移到 " + esc(to) + " 吗？" : "保留 " + esc(old) + "，还是改为 " + esc(qty) + "？") + "</p>";
     function save(q) {
       var d = Object.assign({}, it); delete d.id; d.store = store || ""; d.qty = q;
       S.put(it.id, d); log("购物清单：" + it.name + " " + q + "（" + to + "）"); toast(it.name + " " + q + "，放在" + to);
+      $("costco-name").value = ""; $("costco-qty").value = "";
       closeSheet();
     }
-    sheet.appendChild(btn("sheet-cta shop-q-new", "改为 " + qty, function () { save(qty); }));
-    sheet.appendChild(btn("sheet-cta shop-q-old", "保留 " + old, function () { save(it.qty || ""); }));
+    sheet.appendChild(btn("sheet-cta shop-q-old", (move ? "移过去，" : "") + "保留 " + old, function () { save(it.qty || ""); }));
+    sheet.appendChild(btn("sheet-cta shop-q-new", (move ? "移过去，" : "") + "改为 " + qty, function () { save(qty); }));
     sheet.appendChild(closeBtn("不改了"));
     openSheet();
   }
@@ -2730,7 +2734,8 @@
   $("costco-voice").addEventListener("click", function () { startVoice($("costco-name")); });
   $("costco-add-btn").addEventListener("click", function () {
     var n = $("costco-name"), q = $("costco-qty");
-    if (addCostco(n.value, q.value)) { n.value = ""; q.value = ""; } else n.focus();
+    var r = addCostco(n.value, q.value);
+    if (r === true) { n.value = ""; q.value = ""; } else if (r !== "ask") n.focus();
   });
   $("staple-add-btn").addEventListener("click", function () {
     var inp = $("staple-input"), name = trim(inp.value);
