@@ -3,8 +3,8 @@
 //
 // 地址：https://<项目>.supabase.co/functions/v1/mp-mcp-shoptest?key=<测试钥匙>（或 Authorization: Bearer <测试钥匙>）
 // 只认两样都对的请求：
-//   1. 环境变量 SHOPTEST_HOUSEHOLD = 测试家庭的 id（不是家里那个）
-//   2. mp_secrets 里 k = "mcp-shoptest:<测试钥匙>"，v 必须等于 SHOPTEST_HOUSEHOLD
+//   1. mp_secrets 里 k = 'shoptest-household' 的 v = 测试家庭的 id（不是家里那个）；没有这一行就一律拒绝
+//   2. mp_secrets 里 k = "mcp-shoptest:<测试钥匙>"，v 必须等于上面那个测试家庭
 // 部署步骤、建测试家庭和钥匙、怎么测：见同目录 README.md。
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -16,8 +16,12 @@ const CORS = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
-const TEST_H = (Deno.env.get("SHOPTEST_HOUSEHOLD") || "").trim();
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+// 测试家庭 id 从库里读（小管家 #140781：连接器设不了函数环境变量）：mp_secrets 里 k = 'shoptest-household' 那一行的 v
+async function testHousehold(): Promise<string> {
+  const { data } = await sb.from("mp_secrets").select("v").eq("k", "shoptest-household").maybeSingle();
+  return String(data?.v || "").trim();
+}
 
 type Item = { id: string; data: any; at?: string; by?: string };
 class Bad extends Error {}
@@ -103,10 +107,12 @@ const TOOLS = [
 ];
 
 async function household(req: Request, url: URL) {
-  if (TEST_H.length < 10) return null; // 没设测试家庭就一律拒绝，免得连到家里的数据
+  const TEST_H = await testHousehold();
+  if (TEST_H.length < 10) return null; // 第一道门：库里没设测试家庭就一律拒绝，免得连到家里的数据
   const auth = req.headers.get("authorization") || "";
   const key = (url.searchParams.get("key") || (auth.toLowerCase().startsWith("bearer ") ? auth.slice(7) : "")).trim();
   if (key.length < 20) return null;
+  // 第二道门：钥匙对应的家庭必须就是测试家庭
   const { data } = await sb.from("mp_secrets").select("v").eq("k", "mcp-shoptest:" + key).maybeSingle();
   return data?.v === TEST_H ? TEST_H : null;
 }

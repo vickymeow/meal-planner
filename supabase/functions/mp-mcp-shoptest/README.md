@@ -6,7 +6,7 @@
 2. 重复导入不会新增；
 3. 换了店，还是同一条。
 
-它跟正在用的 `mp-mcp` 是两个函数，只连一个**测试家庭**，碰不到家里的数据。代码里写死了两道门：没设 `SHOPTEST_HOUSEHOLD` 就一律拒绝；钥匙对应的家庭不等于 `SHOPTEST_HOUSEHOLD` 也拒绝。
+它跟正在用的 `mp-mcp` 是两个函数，只连一个**测试家庭**，碰不到家里的数据。代码里写死了两道门：库里 `mp_secrets` 没有 `k = 'shoptest-household'` 这一行就一律拒绝；钥匙对应的家庭不等于这一行的 `v` 也拒绝。
 
 下面的步骤要有 Supabase 权限的会话来做（D 档：建家庭、发钥匙、部署）。命令里的 `<…>` 换成实际值，**这些值都不要贴进房间或 git**。
 
@@ -18,7 +18,12 @@
 insert into public.mp_households(id) values (encode(extensions.gen_random_bytes(15),'hex')) returning id;
 ```
 
-记下返回的 id，下面叫 `<测试家庭>`。
+记下返回的 id，下面叫 `<测试家庭>`。再把它登记成「测试家庭」（函数从这一行读，不用环境变量）：
+
+```sql
+insert into public.mp_secrets(k, v) values ('shoptest-household', '<测试家庭>')
+on conflict (k) do update set v = excluded.v;
+```
 
 ## 2. 发一把只限测试的钥匙
 
@@ -30,14 +35,13 @@ returning k;
 
 返回的 `k` 去掉前面的 `mcp-shoptest:`，剩下的就是 `<测试钥匙>`。
 
-## 3. 设环境变量、部署
+## 3. 部署
 
 ```sh
-supabase secrets set SHOPTEST_HOUSEHOLD=<测试家庭>
 supabase functions deploy mp-mcp-shoptest --no-verify-jwt
 ```
 
-`--no-verify-jwt`：钥匙由函数自己验，跟 `mp-mcp` 一样。正在用的 `mp-mcp` 不用重新部署，也不受影响。
+用 Supabase 连接器部署也行，记得关掉 verify_jwt。不用设任何环境变量。钥匙由函数自己验，跟 `mp-mcp` 一样。正在用的 `mp-mcp` 不用重新部署，也不受影响。
 
 ## 4. 用一条模拟商品测
 
@@ -74,7 +78,7 @@ curl -s "$URL" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":4,"
 ## 5. 测完收尾
 
 ```sql
-delete from public.mp_secrets where k like 'mcp-shoptest:%';
+delete from public.mp_secrets where k like 'mcp-shoptest:%' or k = 'shoptest-household';
 ```
 
 函数可以留着，没钥匙谁也用不了；也可以在 Supabase 控制台删掉。测试家庭的数据跟家里的分开，留着不碍事。
