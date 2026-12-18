@@ -149,6 +149,10 @@ check("首页顶上一排日子（7 天）+ 自己头像", (await M.locator("#ho
 check("白天打开首页默认看今天", /今天|今晚/.test(await M.locator("#home-root .hm-days button.on").innerText()), await M.locator("#home-root .hm-days button.on").innerText());
 check("首页竖排标题是 一味/两味/三味/留白/趁热 之一", /一味|两味|三味|留白|趁热/.test(await M.locator("#home-root .hm-vt").innerText()), (await M.locator("#home-root .hm-vt").innerText()).replace(/\n/g, ""));
 check("首页有日期全写（几月几 周几）", /[一二三四五六七八九十]+月.*周./.test(await M.locator("#home-root .hm-su").innerText()), await M.locator("#home-root .hm-su").innerText());
+// 返工⑨：农历——几个固定日子核一遍（跨月、闰月、腊月），首页日期后面写农历
+const lus = await M.evaluate(() => [["2026-12-18"], ["2026-02-17"], ["2025-07-25"], ["2027-01-08"]].map(([s]) => { const [y, m, d] = s.split("-").map(Number); return window.__mpLunar ? window.__mpLunar(new Date(y, m - 1, d)) : ""; }));
+check("返工⑨：农历算得对（2026-12-18 冬月初十、2026-02-17 正月初一、2025-07-25 闰六月初一、2027-01-08 腊月初一）", lus.join("|") === "冬月初十|正月初一|闰六月初一|腊月初一", lus.join("|"));
+check("返工⑨：首页日期后面有农历", /[正二三四五六七八九十冬腊]月[初十廿三]/.test(await M.locator("#home-root .hm-su .hm-lu").innerText()), await M.locator("#home-root .hm-su").innerText());
 const hmHd = await M.locator("#home-root .hm-hd").allInnerTexts();
 check("首页栏目有 谁来吃 / 近况", hmHd.some((t) => t.startsWith("谁来吃")) && hmHd.includes("近况"), hmHd.join("、"));
 // 返工（Vicky #140456、Codex #140457）：说明文字拿掉；没定菜时「X还没定菜」+「选晚饭」在首屏；早餐写「选我的早餐」

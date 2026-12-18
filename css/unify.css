@@ -50,6 +50,9 @@
 #view-buy .buy-row { border-bottom: 1px solid var(--u-line) !important; background: none !important; box-shadow: none !important; border-radius: 0 !important; }
 .bottom-nav.nv2 .nav-badge { display: none !important; }
 
+/* 首页日期后面的农历（返工⑨，照 mock 的 .lu） */
+.hm-su .hm-lu { margin-left: 10px; font-size: 15px; color: var(--u-mut); letter-spacing: .06em; }
+
 /* ---------- 菜谱（返工⑤，照第二版 mock） ---------- */
 #view-menu { background: radial-gradient(120% 70% at 12% 0, #fffaf0, #fbf1de 55%, #f4e6cb); color: var(--u-ink); }
 .mn-q { display: flex; gap: 10px; align-items: center; }

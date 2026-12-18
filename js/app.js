@@ -1596,6 +1596,24 @@
     if (id === todayIso() && dn.every(function (n) { return dinnerDone(id, n); })) return "趁热";
     return cnCount(dn.length) + "味";
   }
+  // 农历（返工⑨）：用浏览器自带的中国农历（Intl 的 chinese 历法），离线、不用另装库。
+  // 不同浏览器给的格式不一样（「冬月初八」或「11月8」），这里统一成「冬月初八」「闰四月十五」这种写法；算不出来就不写
+  var LUNAR_M = ["", "正月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "冬月", "腊月"];
+  function lunarDay(n) { var c = "零一二三四五六七八九十"; return n <= 10 ? "初" + c[n] : n < 20 ? "十" + c[n - 10] : n === 20 ? "二十" : n < 30 ? "廿" + c[n - 20] : "三十"; }
+  var lunarFmt = null;
+  function lunarText(date) {
+    try {
+      if (!lunarFmt) lunarFmt = new Intl.DateTimeFormat("zh-CN-u-ca-chinese", { month: "long", day: "numeric" });
+      var parts = lunarFmt.formatToParts(date), m = "", d = "";
+      parts.forEach(function (p) { if (p.type === "month") m = p.value; if (p.type === "day") d = p.value; });
+      var leap = /闰/.test(m), mn = m.replace(/闰|月/g, "");
+      if (/^\d+$/.test(mn)) mn = LUNAR_M[+mn]; else mn = m.replace(/闰/, "").replace(/十一月/, "冬月").replace(/十二月/, "腊月").replace(/^一月/, "正月");
+      if (!/月$/.test(mn)) mn += "月";
+      if (/^\d+$/.test(d)) d = lunarDay(+d);
+      return mn && d ? (leap ? "闰" : "") + mn + d : "";
+    } catch (e) { return ""; }
+  }
+  window.__mpLunar = lunarText; // 给 smoke 核农历用
   function fullDateText(id) { var d = dayInfo(id); return (d.rel ? d.rel + "　" : "") + cnNum(d.date.getMonth() + 1) + "月" + cnNum(d.date.getDate()) + "　" + d.short; }
   function wishLine(w) { return pname(w.person) + " " + craveOf(w.level || 1).label + (w.note ? "，" + w.note : ""); }
   function wishGroups(list) { var o = {}, out = []; list.forEach(function (w) { if (!o[w.dish]) { o[w.dish] = []; out.push(o[w.dish]); } o[w.dish].push(w); }); return out; }
@@ -1699,7 +1717,8 @@
     h += '<div class="hm-tb n' + Math.min(dn.length, 4) + (dn.length ? "" : " empty") + '"><h1 class="hm-vt" aria-label="' + attr(homeDayWord(id) + title) + '"><span>' + esc(homeDayWord(id)) + "</span><span>" + esc(title) + "</span></h1>" +
       (dn.length ? dn.slice(0, 4).map(function (n, k) { return '<button type="button" class="hm-plate p' + k + '" data-act="recipe" data-name="' + attr(n) + '" aria-label="' + attr(n) + '">' + dishMedia(n, "hm-pl") + "</button>"; }).join("") : EMPTY_PLATE) + "</div>";
     // 人数只在「谁来吃」里说一次（Codex #140457 ③），这里只写日子
-    h += '<p class="hm-su"><b>' + esc(fullDateText(id)) + "</b></p>";
+    var lu = lunarText(dayInfo(id).date);
+    h += '<p class="hm-su"><b>' + esc(fullDateText(id)) + "</b>" + (lu ? '<span class="hm-lu">' + esc(lu) + "</span>" : "") + "</p>";
     // 没定菜：空盘缩小，「X还没定菜」和「选晚饭」放首屏（Codex #140457 ①）
     if (!dn.length) h += '<div class="hm-nodn"><b>' + esc(dayName(id)) + "还没定菜</b>" + (mom ? '<button type="button" class="hm-go" data-act="add">选晚饭</button>' : '<button type="button" class="hm-go" data-act="order">添一道想吃的</button>') + "</div>";
     if (pf) {
