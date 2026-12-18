@@ -168,6 +168,7 @@ const hotSaved = await M.evaluate(() => { const t = new Date(), d = t.getFullYea
 await M.waitForTimeout(250);
 check("返工⑩：趁热时最上面是整张成品照片，标题是「趁热」", await M.locator("#home-root .hm-fade img").isVisible() && /趁热/.test(await M.locator("#home-root .hm-fade .hm-vt").innerText()));
 check("返工⑩：照片渐隐（有遮罩），标题垫纯色看得清", await M.evaluate(() => { const i = getComputedStyle(document.querySelector("#home-root .hm-fade img")), v = getComputedStyle(document.querySelector("#home-root .hm-fade .hm-vt")); return /gradient/.test(i.maskImage || i.webkitMaskImage) && v.backgroundColor !== "rgba(0, 0, 0, 0)"; }));
+check("返工⑩：没抠过的成品照放在标题右边，标题底板不挡照片（Codex #141118）", await M.evaluate(() => { const v = document.querySelector("#home-root .hm-fade .hm-vt").getBoundingClientRect(), b = document.querySelector("#home-root .hm-fade .hm-fi").getBoundingClientRect(); return b.left >= v.right - 2; }));
 await M.screenshot({ path: `${SHOTS}/25-hot.png` });
 await M.evaluate(({ d, old }) => { if (old) MPStore.put("dinner:" + d, old); else MPStore.del("dinner:" + d); MPStore.del("done:" + d + ":dn:红烧肉"); }, hotSaved);
 await M.evaluate(({ d }) => MPStore.put("dinner:" + d, { dishes: ["红烧肉", "番茄炒蛋"] }), hotSaved); await M.waitForTimeout(200);
@@ -568,7 +569,7 @@ await M.setViewportSize(vp0); await M.click("#nav-today"); await M.waitForTimeou
 // 验收样图（#140814）：无密钥 + ?sample=plates，长盘、带柄锅整张显示、只淡外缘；回望食单缩略图也不裁圆
 const sp = await (await browser.newContext({ ...devices["iPhone 13"], viewport: { width: 375, height: 667 } })).newPage();
 await sp.goto(`${BASE}/?me=mom&sample=plates`); await sp.waitForTimeout(500);
-await sp.evaluate(() => { const f = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }; MPStore.put("dinner:" + f(0), { dishes: ["清蒸鲈鱼", "红烧肉"] }); MPStore.put("dinner:" + f(-1), { dishes: ["番茄炒蛋"] }); });
+await sp.evaluate(() => { const f = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }; MPStore.put("dinner:" + f(0), { dishes: ["清蒸鲈鱼", "红烧肉"] }); MPStore.put("dinner:" + f(1), { dishes: ["清蒸鲈鱼", "红烧肉"] }); MPStore.put("dinner:" + f(-1), { dishes: ["番茄炒蛋"] }); }); // 晚上 7 点后首页先看明天，两天都放
 await sp.click("#nav-today"); await sp.waitForTimeout(300);
 const spOk = await sp.evaluate(() => [...document.querySelectorAll("#home-root .hm-plate img.hm-pl")].map((i) => { const s = getComputedStyle(i); return /samples\//.test(i.src) && s.objectFit === "contain" && s.borderRadius === "0px" && /closest-side/.test(s.maskImage || s.webkitMaskImage); }));
 check("样图：首页长盘、带柄锅整张显示（contain、不裁圆、closest-side 淡外缘）", spOk.length === 2 && spOk.every(Boolean), JSON.stringify(spOk));
@@ -576,7 +577,12 @@ await sp.screenshot({ path: `${SHOTS}/26-sample-home.png` });
 // 短屏（375×667 + 两行没连上提示）：多盘主图缩小，第一道菜名在底栏上面（Codex #140808 ①）
 check("短屏：多盘首页第一道菜名在首屏、不被底栏挡", await sp.evaluate(() => { const li = document.querySelector("#home-root .hm-mn li"), nav = document.querySelector(".bottom-nav .nv-pill"); return !!li && li.getBoundingClientRect().bottom <= nav.getBoundingClientRect().top; }));
 check("短屏：竖排标题不被盘子压住（标题在盘子上面一层）", await sp.evaluate(() => { const v = document.querySelector("#home-root .hm-tb .hm-vt"); return +getComputedStyle(v).zIndex >= 5; }));
-await sp.click("#nav-album"); await sp.locator("#album-mg .nxp").click(); await sp.waitForTimeout(950);
+// Codex #141118：回望封面、单菜页的样图整张在页框里（不被页边截）
+const inFrame = (sel) => sp.evaluate((s) => { const i = document.querySelector(s), pg = i && i.closest(".pg"); if (!i || !pg) return false; const a = i.getBoundingClientRect(), b = pg.getBoundingClientRect(); return a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1; }, sel);
+await sp.click("#nav-album"); await sp.waitForTimeout(300);
+check("样图：回望封面照片整张在页框里", await inFrame("#album-mg .cv img.al-pl"));
+check("样图：回望单菜页照片整张在页框里", await inFrame("#album-mg .dy img.al-pl"));
+await sp.locator("#album-mg .nxp").click(); await sp.waitForTimeout(950);
 check("样图：回望「一周食单」缩略图不裁圆、整张显示", await sp.evaluate(() => { const i = document.querySelector("#album-mg .wk7 img.al-sm"); if (!i) return false; const s = getComputedStyle(i); return s.objectFit === "contain" && s.borderRadius === "0px"; }));
 await sp.screenshot({ path: `${SHOTS}/27-sample-album.png` });
 await sp.context().close();

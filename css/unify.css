@@ -57,12 +57,28 @@
   -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent 100%); mask-image: radial-gradient(closest-side, #000 62%, transparent 100%);
 }
 #view-album img.al-sm:not(.cut) { width: 72px !important; max-height: 64px; }
+/* Codex #141118：没抠过的图先整张缩进页框、再淡外缘，给标题单独留位（不出血、不被页边或标题挡） */
+/* 趁热：照片放在标题右边那块，整张显示 */
+.hm-fade .hm-fi:has(img:not(.cut)) { left: 40%; right: 8px; top: 8px; bottom: 8px; }
+.hm-fade .hm-fi img:not(.cut) { object-fit: contain !important;
+  -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent 100%) !important; mask-image: radial-gradient(closest-side, #000 62%, transparent 100%) !important; }
+/* 回望封面：照片收进右下角，不伸出页边 */
+.cv .cv-pl:has(img.al-pl:not(.cut)) { right: 14px !important; bottom: 40px !important; width: min(62%, 300px) !important; }
+/* 回望单菜页：照片放在上半页框里，文字在下半页 */
+.dy .dy-pl:has(img.al-pl:not(.cut)) { left: 14px !important; right: 14px !important; top: 14px !important; width: auto !important; height: 52%; display: flex; align-items: center; justify-content: center; }
+.dy .dy-pl:has(img.al-pl:not(.cut)) img { max-width: 100%; max-height: 100%; width: auto !important; }
+
 /* 盘子那一层：平时跟原来一样；短屏整块按比例缩小，往右上靠，左边的竖排标题不被盘子压住 */
 .hm-tbi { position: absolute; inset: 0; transform-origin: 100% 0; }
 #view-home .hm-tb .hm-vt { z-index: 5; }
 @media (max-height: 760px) {
-  #view-home .hm-tb:not(.empty) { height: 250px; }
-  #view-home .hm-tb:not(.empty) .hm-tbi { transform: scale(.6); }
+  #view-home .hm-tb:not(.empty) { height: 220px; }
+  #view-home .hm-tb:not(.empty) .hm-tbi { transform: scale(.54); }
+  /* 晚上看明天时多了「今晚备」：短屏收紧成两行，菜名还在首屏 */
+  #view-home .hm-tp { padding: 8px 10px; margin: 6px 0 2px; }
+  #view-home .hm-tp b { font-size: 16px !important; }
+  #view-home .hm-tp span { font-size: 15px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  #view-home .hm-tp small { display: none; }
   #view-home .hm-tb .hm-vt { font-size: 50px !important; top: 8px; }
   #view-home .hm-tb .hm-vt span:first-child { font-size: 19px; }
   #view-home .hm-su { margin: 2px 0; }
