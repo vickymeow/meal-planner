@@ -319,7 +319,8 @@ Deno.serve(async (req) => {
         const dish: Record<string, unknown> = { name: out.name, meal: out.meal, cat: out.cat || "meat", ings: out.ings, steps: out.steps, order: -Math.round(now / 1000), link: url, xhsAt: now, xhsBy: who };
         if (out.prep) dish.prep = out.prep;
         const items: unknown[] = [{ id: "dish:" + out.name, data: dish, by: who }];
-        if (photoPath) items.push({ id: "photo:" + out.name, data: { path: photoPath, from: "xhs", t: now }, by: who });
+        // 过渡期（小管家 #141892 ③）：path 和公开地址 src 一起写，旧前端也能看；第 3 步改记录时去掉 src
+        if (photoPath) items.push({ id: "photo:" + out.name, data: { path: photoPath, src: sb.storage.from("mp-photos").getPublicUrl(photoPath).data.publicUrl, from: "xhs", t: now }, by: who });
         items.push({ id: "log:" + now + "-xhs" + Math.random().toString(36).slice(2, 6), data: { t: now, who, text: "菜谱里加了新菜：" + out.name + "（小红书）" }, by: who });
         const r = await sb.rpc("mp_push", { h, items });
         if (r.error) errs.push("save: " + r.error.message); else saved = true;

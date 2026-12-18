@@ -401,8 +401,11 @@ Deno.serve(async (req) => {
       const path = `${await famDir(h)}/${crypto.randomUUID()}.${type.includes("jpeg") ? "jpg" : type.includes("webp") ? "webp" : "png"}`;
       const up = await sb.storage.from("mp-photos").upload(path, bytes, { contentType: type, upsert: true });
       if (up.error) throw new HttpErr(502, "upload " + up.error.message);
-      await sb.rpc("mp_push", { h, items: [{ id: "photo:" + name, data: { path, ai: true, t: Date.now() }, by: "ai" }] });
-      return json({ path, looks, bytes: bytes.length });
+      // 过渡期（小管家 #141892 ③）：path 和公开地址 src 一起写，线上旧前端（只认 src）、没更新的手机照样能看；
+      // PHOTOS-PRIVATE.md 第 3 步挪旧图、改记录时去掉 src，第 4 步再改私有
+      const src = sb.storage.from("mp-photos").getPublicUrl(path).data.publicUrl;
+      await sb.rpc("mp_push", { h, items: [{ id: "photo:" + name, data: { path, src, ai: true, t: Date.now() }, by: "ai" }] });
+      return json({ path, src, looks, bytes: bytes.length });
     } catch (e) {
       console.error("photo error", (e as Error).message);
       // 家里人点「AI 画一张 / 再换一张」的：失败了原来的照片留着；自动配图的才记「失败」（24 小时内不再自动试）
