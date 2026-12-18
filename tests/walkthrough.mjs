@@ -84,10 +84,17 @@ const sync = async (...ps) => { for (const p of ps) await p.evaluate(() => MPSto
 const closeSheet = (p) => p.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
 const txt = (p, sel) => p.locator(sel).first().innerText().catch(() => "");
 const vis = (p, sel) => p.locator(sel).first().isVisible().catch(() => false);
+// 滚到元素：首页会随同步重画，scrollIntoViewIfNeeded 等「稳定」时元素可能已经被换掉（Desktop 代跑第 10 步）。
+// 改成每次现找现滚，不等稳定；滚不到也不中断，截图照拍
+// 首页上的点击同理：现找现点（el.click()），不等稳定
+const tap = async (loc, wait) => { await loc.first().evaluate((el) => el.click(), null, { timeout: 5000 }); await loc.page().waitForTimeout(wait || 250); };
+const scr = async (loc) => { await loc.first().evaluate((el) => el.scrollIntoView({ block: "center" }), null, { timeout: 3000 }).catch(() => {}); await loc.page().waitForTimeout(150); };
 
 const mom = await phone("mom");
 const chen = await phone("chen");
 const M = mom.page, C = chen.page;
+let fatal = null;
+try {
 
 // 测试数据：今晚两道菜、明天一道；红烧肉有一张（测试用）照片
 const today = await M.evaluate(() => { const f = (k) => { const d = new Date(); d.setDate(d.getDate() + k); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }; return [f(0), f(1)]; });
@@ -102,14 +109,14 @@ await M.reload(); await C.reload(); await M.waitForTimeout(700); await C.waitFor
 
 // ========== 妈妈 ==========
 await M.click("#nav-today"); await M.waitForTimeout(200);
-await M.locator("#home-root .hm-days button").nth(0).click(); await M.waitForTimeout(300);
+await tap(M.locator("#home-root .hm-days button").nth(0), 300);
 {
   const vt = (await txt(M, "#home-root .hm-vt")).replace(/\n/g, "");
   const plates = await M.locator("#home-root .hm-plate").count();
   await shot(M, "妈妈", "首页", "打开 App，看今天", `竖排标题「${vt}」，${plates} 个盘子（红烧肉、番茄炒蛋），日期和农历在下面`, plates === 2 && /两味/.test(vt));
 }
 {
-  await M.locator("#home-root .hm-din").scrollIntoViewIfNeeded(); await M.waitForTimeout(200);
+  await scr(M.locator("#home-root .hm-din"));
   const hd = await txt(M, "#home-root .hm-din .hm-hd");
   const avs = await M.locator("#home-root .hm-din .hm-av").count();
   const extra = /按平时|还没人改|点自己的头像/.test(await txt(M, "#home-root .hm-din"));
@@ -117,7 +124,7 @@ await M.locator("#home-root .hm-days button").nth(0).click(); await M.waitForTim
 }
 {
   await M.evaluate(() => document.querySelector("#view-home .screen-scroll")?.scrollTo(0, 0));
-  await M.locator("#home-plan, #home-week").first().click(); await M.waitForTimeout(400);
+  await tap(M.locator("#home-plan, #home-week"), 400);
   const top = await txt(M, "#view-today .wk-top");
   const homeLit = await M.evaluate(() => document.getElementById("nav-today").classList.contains("on"));
   await shot(M, "妈妈", "定一周", "首页点「定一周」", `顶上「${top.replace(/\n/g, " ")}」，底栏首页${homeLit ? "还亮着" : "不亮"}`, /回首页/.test(top) && !homeLit);
@@ -135,7 +142,7 @@ await M.locator("#home-root .hm-days button").nth(0).click(); await M.waitForTim
   await closeSheet(M);
   const head = await txt(M, "#view-buy .day-head");
   const has = /牛奶/.test(await txt(M, "#costco-list"));
-  await M.locator("#costco-list").scrollIntoViewIfNeeded(); await M.waitForTimeout(150);
+  await scr(M.locator("#costco-list"));
   await shot(M, "妈妈", "共享购物清单", "点底栏「买菜」，选 Costco，加「牛奶 2 盒」", `标题「${head.replace(/\n/g, " ").slice(0, 20)}」，牛奶${has ? "已经在 Costco 下面" : "没出现"}`, /共享购物清单/.test(head) && has);
 }
 {
@@ -156,14 +163,14 @@ await M.locator("#home-root .hm-days button").nth(0).click(); await M.waitForTim
 // ========== 小陈 ==========
 await sync(C, M); await C.reload(); await C.waitForTimeout(700);
 await C.click("#nav-today"); await C.waitForTimeout(200);
-await C.locator("#home-root .hm-days button").nth(0).click(); await C.waitForTimeout(300);
+await tap(C.locator("#home-root .hm-days button").nth(0), 300);
 {
   const vt = (await txt(C, "#home-root .hm-vt")).replace(/\n/g, "");
   await shot(C, "小陈", "首页", "打开 App，看今天", `竖排标题「${vt}」，今晚两道菜`, /两味/.test(vt));
 }
 {
-  await C.locator('#home-root .hm-mb[data-act="bf"]').scrollIntoViewIfNeeded();
-  await C.locator('#home-root .hm-mb[data-act="bf"]').click(); await C.waitForTimeout(300);
+  await scr(C.locator('#home-root .hm-mb[data-act="bf"]'));
+  await tap(C.locator('#home-root .hm-mb[data-act="bf"]'), 300);
   const sheetT = await txt(C, ".sheet");
   await shot(C, "小陈", "选我的早餐（单子）", "首页早点那块点「选我的早餐」", `弹出选早饭的单子：${/同上次/.test(sheetT) ? "有「同上次」，" : ""}${/这天不吃/.test(sheetT) ? "有「这天不吃」" : ""}`, /这天不吃/.test(sheetT));
   const opt = C.locator(".sheet button", { hasText: "馄饨" }).first();
@@ -172,14 +179,14 @@ await C.locator("#home-root .hm-days button").nth(0).click(); await C.waitForTim
   if (await cta.isVisible().catch(() => false)) { await cta.click(); await C.waitForTimeout(250); }
   await closeSheet(C); await C.waitForTimeout(200);
   const mb = await txt(C, '#home-root .hm-mb');
-  await C.locator('#home-root .hm-mb').scrollIntoViewIfNeeded();
+  await scr(C.locator('#home-root .hm-mb'));
   await shot(C, "小陈", "选我的早餐（选好）", "选「馄饨」", `首页早点写「${mb.replace(/\n/g, " ").slice(0, 30)}」`, /馄饨/.test(mb));
 }
 {
   await C.click("#nav-buy"); await C.waitForTimeout(300);
   const row = C.locator("#costco-list .buy-row", { hasText: "牛奶" }).first();
   const seen = await row.count();
-  if (seen) { await row.scrollIntoViewIfNeeded(); const st = row.locator(".b-state"); if (await st.count()) await st.first().click(); else await row.click(); await C.waitForTimeout(300); }
+  if (seen) { await scr(row); const st = row.locator(".b-state"); if (await st.count()) await st.first().click(); else await row.click(); await C.waitForTimeout(300); }
   const rowT = seen ? await row.innerText() : "";
   await shot(C, "小陈", "共享购物清单勾掉牛奶", "买菜页找到妈妈加的「牛奶 2 盒」，点一下勾掉", seen ? `看到妈妈加的牛奶；勾完写「${rowT.replace(/\n/g, " ").slice(0, 30)}」` : "没看到妈妈加的牛奶", !!seen && /买好了/.test(rowT));
 }
@@ -191,7 +198,7 @@ const tomatoOf = (p) => p.locator("#buy-list .buy-row").filter({ has: p.locator(
   const has = await t.count();
   let parts = 0, after = "";
   if (has) {
-    await t.scrollIntoViewIfNeeded();
+    await scr(t);
     await t.locator(".split-btn").click().catch(() => {}); await C.waitForTimeout(200);
     parts = await C.locator("#buy-list .buy-part").count();
     if (parts) { await C.locator("#buy-list .buy-part").first().locator(".b-state").click(); await C.waitForTimeout(300); }
@@ -202,9 +209,9 @@ const tomatoOf = (p) => p.locator("#buy-list .buy-row").filter({ has: p.locator(
 {
   await sync(C, M);
   await C.click("#nav-today"); await C.waitForTimeout(200);
-  await C.locator("#home-root .hm-days button").nth(0).click(); await C.waitForTimeout(200);
+  await tap(C.locator("#home-root .hm-days button").nth(0), 200);
   const sb = C.locator('#home-root .bm-sb[data-name="红烧肉"]');
-  await sb.scrollIntoViewIfNeeded(); await sb.click(); await C.waitForTimeout(300);
+  await scr(sb); await tap(sb, 300);
   await C.fill("#bm-text", "妈妈今天的肉真香");
   await shot(C, "小陈", "夹一枚书签（写）", "红烧肉下面点「夹一枚书签」，写一句", "单子上写「你说，小宝写」，有现成句子可挑", /你说，小宝写/.test(await txt(C, ".sheet")));
   await C.locator(".sheet .sheet-cta", { hasText: "写好了" }).click(); await C.waitForTimeout(300);
@@ -217,12 +224,12 @@ const tomatoOf = (p) => p.locator("#buy-list .buy-row").filter({ has: p.locator(
 await sync(C, M);
 await M.reload(); await M.waitForTimeout(800);
 await M.click("#nav-today"); await M.waitForTimeout(200);
-await M.locator("#home-root .hm-days button").nth(0).click(); await M.waitForTimeout(300);
+await tap(M.locator("#home-root .hm-days button").nth(0), 300);
 {
   const ib = await txt(M, "#home-root .bm-ib");
   await M.evaluate(() => document.querySelector("#view-home .screen-scroll")?.scrollTo(0, 0));
   await shot(M, "妈妈", "书签收件箱", "刷新后回首页", ib ? `顶上收件箱「${ib.replace(/\n/g, " ").slice(0, 30)}」` : "没看到收件箱", /夹了一枚书签/.test(ib));
-  await M.locator("#home-root .bm-ib").click(); await M.waitForTimeout(400);
+  await tap(M.locator("#home-root .bm-ib"), 400);
   const ht = (await txt(M, ".sheet .bm-ht")).trim();
   await shot(M, "妈妈", "信笺", "点收件箱", `信笺上是原话「${ht}」，落款「${(await txt(M, ".sheet .bm-paper footer")).replace(/\n/g, " ")}」`, ht === "姥姥今天的肉真香。");
   await M.locator(".sheet .bm-take").click(); await M.waitForTimeout(300);
@@ -234,20 +241,20 @@ await M.locator("#home-root .hm-days button").nth(0).click(); await M.waitForTim
 {
   // 小陈改的（早饭、勾掉牛奶），妈妈刷新后能看到
   await M.click("#nav-today"); await M.waitForTimeout(200);
-  await M.locator("#home-root .hm-days button").nth(0).click(); await M.waitForTimeout(300);
-  await M.locator("#home-root .hm-bf").scrollIntoViewIfNeeded(); await M.waitForTimeout(150);
+  await tap(M.locator("#home-root .hm-days button").nth(0), 300);
+  await scr(M.locator("#home-root .hm-bf"));
   const bf = await txt(M, "#home-root .hm-bf");
   await shot(M, "妈妈", "两边互看：小陈的早饭", "妈妈刷新后看首页早点", /馄饨/.test(bf) ? "看到小陈点的馄饨，写着谁吃" : "没看到小陈点的早饭", /馄饨/.test(bf));
   await M.click("#nav-buy"); await M.waitForTimeout(300);
   const row = M.locator("#costco-list .buy-row", { hasText: "牛奶" }).first();
-  await row.scrollIntoViewIfNeeded().catch(() => {});
+  await scr(row);
   const rt = (await row.count()) ? await row.innerText() : "";
   await shot(M, "妈妈", "两边互看：牛奶已买", "妈妈看买菜页", /买好了/.test(rt) ? "牛奶已经是「买好了」（小陈勾的）" : "牛奶还没显示买好：" + rt.replace(/\n/g, " ").slice(0, 30), /买好了/.test(rt));
   // 小陈只勾了番茄的一笔：妈妈这边另一笔还没勾，然后撤销
   if (!(await vis(M, "#buy-list"))) await M.click("#buy-toggle").catch(() => {});
   const t = tomatoOf(M);
   const tt = (await t.count()) ? await t.innerText() : "";
-  await t.scrollIntoViewIfNeeded().catch(() => {});
+  await scr(t);
   await shot(M, "妈妈", "两边互看：番茄只勾了一笔", "妈妈刷新后看番茄那一行", tt ? `写「${tt.replace(/\n/g, " ").slice(0, 40)}」——另一笔还没勾` : "没找到番茄", /还差/.test(tt) && !/✓ 买好了/.test(tt));
   if (tt) {
     await t.locator(".split-btn").click().catch(() => {}); await M.waitForTimeout(200);
@@ -262,10 +269,18 @@ await M.locator("#home-root .hm-days button").nth(0).click(); await M.waitForTim
   await sync(M, C); await C.reload(); await C.waitForTimeout(800);
   await C.click("#nav-buy"); await C.waitForTimeout(300);
   const rt = await txt(C, "#costco-list");
-  await C.locator("#costco-list").scrollIntoViewIfNeeded().catch(() => {});
+  await scr(C.locator("#costco-list"));
   await shot(C, "小陈", "两边互看：刷新后", "小陈刷新后看买菜页", /牛奶/.test(rt) ? "妈妈加的牛奶在，状态是买好了" : "没看到牛奶", /牛奶/.test(rt) && /买好了/.test(rt));
 }
 
+} catch (e) {
+  // 中途出错：已经截的照样进 PDF，再加一页写清停在哪、报什么错（两部手机各截一张当时的样子）
+  fatal = e;
+  console.log("✗ 走到第 " + (n + 1) + " 步出错：" + (e && e.message || e));
+  const where = "第 " + (n + 1) + " 步（上一步是「" + (steps.length ? steps[steps.length - 1].title : "开始") + "」之后）";
+  await shot(M, "妈妈", "出错时的样子", "脚本停在" + where, String(e && e.message || e).split("\n")[0].slice(0, 200), false).catch(() => {});
+  await shot(C, "小陈", "出错时的样子", "脚本停在" + where, String(e && e.message || e).split("\n")[0].slice(0, 200), false).catch(() => {});
+}
 const errs = [...mom.errors.map((e) => "妈妈：" + e), ...chen.errors.map((e) => "小陈：" + e)];
 console.log("脚本报错：" + (errs.length ? errs.join(" | ") : "无"));
 
@@ -285,6 +300,7 @@ h1 { font-size: 22px; margin: 0 0 6px; } h2 { font-size: 18px; margin: 0 0 10px;
 <div class="pg" style="display:block"><h1>MealSea 第二批走查（两个角色）</h1>
 <p>代码：batch2-buy-split ${esc(sha)}。手机尺寸 iPhone 13。只用测试数据（测试家庭、本机假同步后端），没连正式家庭，没部署。</p>
 <p>妈妈：首页 → 谁来吃 → 定一周 → 菜谱 → 共享购物清单 → 做法页（成片 / 原片）→ 书签收件箱和信笺 → 回望。<br>小陈：首页 → 选我的早餐 → 共享购物清单（勾掉牛奶；番茄两笔只勾一笔）→ 夹一枚书签。<br>两边各开一个浏览器：妈妈加牛奶，小陈看到并勾掉；小陈点早饭、只勾番茄一笔、夹书签，妈妈刷新后看到，再撤销那一笔。</p>
+${fatal ? `<p class="no">脚本中途停了：${esc(String(fatal.message || fatal).split("\n")[0].slice(0, 200))}。后面的步骤没走，最后两页是停下时两部手机的样子。</p>` : ""}
 <p>结果：共 ${steps.length} 页，${bad.length ? `<span class="no">${bad.length} 页有问题：${esc(bad.map((s) => s.n + " " + s.title).join("、"))}</span>` : '<span class="ok">都没问题</span>'}。脚本报错：${errs.length ? esc(errs.join("；")) : "无"}。</p>
 <p><b>分两栏说（Codex #144057）：</b>本机模拟同步——就是这份 PDF，两个浏览器共用本机假后端；Vercel 预览实测——这份里没有做，另算。</p>
 <p class="k">没测：真 iPhone（Safari 渲染、翻页、影子）、跨设备真机、正式 Muse、真照片抠图（这次不做）。照片是测试样图。</p></div>`;
