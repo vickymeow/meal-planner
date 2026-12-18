@@ -66,7 +66,12 @@ console.log(JSON.stringify({ ev: "mp-req", fn: "mp-import", task: "import", cap:
   - `mp-ai` 开始画之前，用 `mp_photo_marker` 记下这道菜照片现在的标记：没图记 `none`；有图记 `_ver`，老记录记 `at:<updated_at>`。
   - 画好写回时带 `expect`，`mp_push_server` 在同一条语句里比对（先锁住那一行），标记变了就不写。
   - 所以画图期间有人手动换了图，迟到的结果不会盖掉它。
-  - 测试副本上要测：开始画 → 手动换照片 → 等画完，库里还是手动换的那张。
+  - 比对在写库那一步做：`insert … on conflict do update … where 标记 = expect`。原来没图（`none`）时两个结果同时写，后到的撞上已有图，不写。
+  - 没写成的 id 在返回值 `skipped` 里，`mp-ai` 看到就回手机 409 `stale`（「画的时候照片已经换过了」）。已经传上去的文件先留着，不删。
+  - 老记录没 `_ver` 时，标记按内容算（`c:` + md5(path|src)），不用 `updated_at`。因为 `mp_push` 拒写会刷新 `updated_at`，用它的话标记会被旧页面带着变。
+  - 要测（原来有图、原来没图两种起点）：开始画 → 手动换照片 → 等画完 → 库里和刷新后显示的都是手动那张。
+  - **测试副本覆盖不到这项**：`mp-ai` 写结果走的是 `mp_push_server`，不经过 `mp_push_guard_test`。测试环境里没有 `mp_push_server` / `mp_photo_marker` 时，这项标「未测」。
+  - `pushServer` 只在「函数不存在」（`PGRST202` / could not find the function）时才退回 `mp_push`；权限错、参数错照样报错，不悄悄退回。
 
 **前端热修要带上的**：
 - `js/store.js` 整份从 batch2 拿：推送时带 `base`，拉取时记 `sat`，支持换成测试副本推送；
@@ -96,7 +101,20 @@ console.log(JSON.stringify({ ev: "mp-req", fn: "mp-import", task: "import", cap:
 
 ### 补 _ver（改正式库存量数据，单独问 Vicky）
 
-- **改哪些**：正式库里没删、`path` 是非空字符串、还没有 `_ver` 的 `photo:*`。
+- **改哪些**：正式库里**所有家庭**没删、`path` 是非空字符串、还没有 `_ver` 的 `photo:*`。每家都要补，是有意的。
+- **执行前先数**：先跑下面这句，按家庭分组拿条数，交给小管家去问 Vicky。家庭只看前 6 位，不贴完整密钥：
+
+  ```sql
+  select left(household, 6) as 家庭, count(*) as 条数 from public.mp_items
+   where id like 'photo:%' and not deleted and coalesce(data->>'path','') <> '' and coalesce(data->>'_ver','') = ''
+   group by 1 order by 2 desc;
+  ```
+
+- **只有 src 的旧图不补**：它们在 PHOTOS-PRIVATE.md 第 3 步挪成 `path`。挪的时候要**用 `mp_push_server` 写**（服务端函数，service_role），写进去会自动打上 `_ver`。不要直接 update 表，也不要用 `mp_push`：`mp_push` 会被保护规则挡住，也打不上服务端的 `_ver`。
+- **顺序**：两种顺序都不会留下「有 path 没 _ver」的记录，前提是第 3 步走 `mp_push_server`：
+  - 先补 `_ver` 再挪：补的是已有 path 的；挪成 path 的那些，写进去时自动带 `_ver`。
+  - 先挪再补：挪的时候就带了 `_ver`；补的那句只会补剩下没 `_ver` 的。
+  - 收尾核对：`select count(*) … where path 非空 and _ver 为空` 要是 0。
 - **怎么改**：只在 data 里加一个 `_ver`，同时把 `updated_at` 推到现在，这样只做增量拉取的老手机也能拿到 `_ver`。不改别的字段，不删东西。语句在正式 migration 末尾（注释状态）。
 - **不执行的后果**：这些老照片记录没有 `_ver`，新页面带不出 `base`，手动换照片（带 src）会一直被挡。带 path 的新图（mp-ai、mp-import 走服务端）不受影响。
 - **什么时候执行**：同步保护执行之后、写入开关打开之前。

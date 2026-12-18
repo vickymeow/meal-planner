@@ -415,7 +415,11 @@ Deno.serve(async (req) => {
       const path = `${await famDir(h)}/${crypto.randomUUID()}.${type.includes("jpeg") ? "jpg" : type.includes("webp") ? "webp" : "png"}`;
       const up = await sb.storage.from("mp-photos").upload(path, bytes, { contentType: type, upsert: true });
       if (up.error) throw new HttpErr(502, "upload " + up.error.message);
-      await pushServer(sb, h, [{ id: "photo:" + name, data: { path, ai: true, t: Date.now() }, by: "ai", ...(expect ? { expect } : {}) }]);
+      // 看写入结果（小管家 #142055 ③、#142066 ①）：写失败、或者画的期间有人换了图（stale），都不能当成功回给手机
+      const w = await pushServer(sb, h, [{ id: "photo:" + name, data: { path, ai: true, t: Date.now() }, by: "ai", ...(expect ? { expect } : {}) }]);
+      if (w.error) throw new HttpErr(502, "save " + (w.error.message || "failed"));
+      // 已经传上去的文件先留着，不删（小管家 #142055 ①）
+      if (w.skipped.length) return json({ error: "stale", message: "画的时候照片已经换过了，没盖上去" }, 409);
       return json({ path, looks, bytes: bytes.length });
     } catch (e) {
       console.error("photo error", (e as Error).message);

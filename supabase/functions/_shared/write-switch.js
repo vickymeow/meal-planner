@@ -21,11 +21,20 @@ export async function writeOn(kind, read) {
 // 三处写入用的拦截：生成照片（photo）、导入（import）走照片开关；朗读缓存没命中、要新生成（tts）走录音开关。
 // 返回 null = 放行；否则返回要回给手机的 { status, body }
 // 服务端写照片记录（mp-ai 画图、mp-import 导入）：走 mp_push_server（只给 service_role，不看 base，照常打 _ver）。
-// 正式库还没执行 20261218_photo_record_guard.sql、没有这个函数时，退回 mp_push（行为跟现在一样）。
+// 只有「函数不存在」（正式库还没执行 20261218_photo_record_guard.sql：PGRST202 / could not find the function）时才退回 mp_push，
+// 行为跟现在一样；权限错、参数错照样报错，不悄悄退回（小管家 #142055 ②）。
+export function isMissingFunction(err) {
+  if (!err) return false;
+  return err.code === "PGRST202" || /could not find the function/i.test(String(err.message || ""));
+}
+// 返回 { error, skipped }：error 是写库出错；skipped 是因为标记对不上没写成的 id（画图结果迟到）
 export async function pushServer(sb, h, items) {
   const r = await sb.rpc("mp_push_server", { h, items });
-  if (r.error && /mp_push_server|function|schema cache/i.test(String(r.error.message || ""))) return sb.rpc("mp_push", { h, items });
-  return r;
+  if (isMissingFunction(r.error)) {
+    const r2 = await sb.rpc("mp_push", { h, items: items.map(({ expect, ...x }) => x) });
+    return { error: r2.error || null, skipped: [], fallback: true };
+  }
+  return { error: r.error || null, skipped: (r.data && Array.isArray(r.data.skipped)) ? r.data.skipped : [] };
 }
 
 // 只认这三个任务名（小管家 #141980，照 Codex #141977）；别的任务名一律拒，未知任务默认关

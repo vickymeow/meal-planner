@@ -401,7 +401,7 @@
         return S.syncNow().then(function () { toast("「" + name + "」的新照片换好了"); again(); });
       }, function (e) {
         delete drawing[name];
-        toast(e && e.code === "photo_failed" ? "AI 画图现在用不了，原来的照片先留着" : e && e.code === "refresh" ? "App 有新版了，请刷新页面再试" : e && e.code === "paused" ? "AI 画图暂停中（照片存储在升级），原来的照片先留着" : "没画成，等一下再试");
+        toast(e && e.code === "photo_failed" ? "AI 画图现在用不了，原来的照片先留着" : e && e.code === "refresh" ? "App 有新版了，请刷新页面再试" : e && e.code === "paused" ? "AI 画图暂停中（照片存储在升级），原来的照片先留着" : e && e.code === "stale" ? "画的时候照片已经换过了，新画的没盖上去" : "没画成，等一下再试");
         again();
       });
   }

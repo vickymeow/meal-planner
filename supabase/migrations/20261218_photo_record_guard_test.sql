@@ -11,11 +11,16 @@ returns boolean language sql immutable as $$
   select item_id like 'photo:%'
      and not old_deleted and coalesce(old_data->>'path', '') <> ''
      and not new_deleted
-     and case
-           when coalesce(old_data->>'_ver', '') <> '' then new_base is null or new_base is distinct from (old_data->>'_ver')
-           else coalesce(new_data->>'path', '') = ''
-         end;
+     and (
+       (coalesce(new_data->>'path', '') = '' and coalesce(new_data->>'src', '') = '')
+       or case
+            when coalesce(old_data->>'_ver', '') <> '' then new_base is null or new_base is distinct from (old_data->>'_ver')
+            else coalesce(new_data->>'path', '') = ''
+          end
+     );
 $$;
+-- 注意：mp-ai 画图结果走的是 mp_push_server（服务端函数），不经过这个测试副本。
+-- 「画图结果迟到」那项要等测试环境里有 mp_push_server / mp_photo_marker 才能测；没有就标「未测」，不能退回正式 mp_push。
 
 create or replace function public.mp_with_ver_test(item_id text, data jsonb)
 returns jsonb language sql volatile as $$

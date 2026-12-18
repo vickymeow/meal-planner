@@ -41,15 +41,17 @@ async function fakeSupabase(route) {
   if (url.endsWith("/rpc/mp_push_sub")) { pushSubs.push(body); return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true }) }); }
   if (url.endsWith("/rpc/mp_feedback_add")) { feedback.push(body); return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true }) }); }
   // 跟 SQL 一样（小管家 #142024）：照片现在的标记；mp_push_server 带 expect 的只有标记没变才写
-  const markerOf = (it) => { const v = (s) => s !== undefined && s !== null && String(s) !== ""; if (!it || it.deleted || !it.data || (!v(it.data.path) && !v(it.data.src))) return "none"; return v(it.data._ver) ? it.data._ver : "at:" + it.at; };
+  // 老记录没 _ver 时按内容算（不用 updated_at，拒写会刷新它）
+  const markerOf = (it) => { const v = (s) => s !== undefined && s !== null && String(s) !== ""; if (!it || it.deleted || !it.data || (!v(it.data.path) && !v(it.data.src))) return "none"; return v(it.data._ver) ? it.data._ver : "c:" + (it.data.path || "") + "|" + (it.data.src || ""); };
   if (url.endsWith("/rpc/mp_photo_marker")) return route.fulfill({ contentType: "application/json", body: JSON.stringify(markerOf(db.get(body.item_id))) });
   if (url.endsWith("/rpc/mp_push_server")) {
+    const skipped = [];
     for (const x of body.items) {
-      if (x.expect !== undefined && x.expect !== markerOf(db.get(x.id))) { serverSkips++; continue; }
+      if (x.expect !== undefined && x.expect !== null && x.expect !== markerOf(db.get(x.id))) { serverSkips++; skipped.push(x.id); continue; }
       const at = tick();
       db.set(x.id, { id: x.id, data: !x.deleted && x.id.startsWith("photo:") ? Object.assign({}, x.data, { _ver: at }) : x.data, deleted: !!x.deleted, by: x.by, at });
     }
-    return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, now: tick() }) });
+    return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, now: tick(), skipped }) });
   }
   if (url.endsWith("/rpc/mp_push")) {
     // 照片记录保护（跟 supabase/migrations/20261218_photo_record_guard.sql 同一条规则）：
@@ -61,7 +63,7 @@ async function fakeSupabase(route) {
       const val = (v) => v !== undefined && v !== null && String(v) !== "";
       // 库里有 _ver：带不带 path 都要 base 相等（过期 path 也挡）；没 _ver 的老记录只挡 path 为空的写入
       const keep = x.id.startsWith("photo:") && old && !old.deleted && old.data && val(old.data.path) && !x.deleted &&
-        (val(old.data._ver) ? (!val(x.base) || x.base !== old.data._ver) : !val(nd.path));
+        ((!val(nd.path) && !val(nd.src)) || (val(old.data._ver) ? (!val(x.base) || x.base !== old.data._ver) : !val(nd.path)));
       if (x.base !== undefined) pushBases.push(x.base);
       if (keep) { photoGuardHits++; db.set(x.id, Object.assign({}, old, { at: tick() })); continue; }
       const at = tick();
@@ -1383,16 +1385,42 @@ check("照片保护：真实离线队列——恢复后排队的旧编辑盖不�
 check("照片保护：真实离线队列——那部手机最后拿回新图", await C.evaluate(() => (MPStore.get("photo:照片保护测试") || {}).path === "f0123456789abcdef01234567/guard5.jpg"));
 // #142024 ⑤：mp-ai 画图期间有人手动换了图，画好的结果迟到也不能盖掉（开始时记标记，写回时比对）
 const rpcCall = (page, fn, args) => page.evaluate(async ([f, a]) => { const c = window.MP_CONFIG; const r = await fetch(c.supabaseUrl + "/rest/v1/rpc/" + f, { method: "POST", headers: { "Content-Type": "application/json", apikey: c.supabaseKey }, body: JSON.stringify(Object.assign({ h: MPStore.household() }, a)) }); return r.json(); }, [fn, args]);
+// 起点一：原来有图
 const mk0 = await rpcCall(M, "mp_photo_marker", { item_id: "photo:照片保护测试" }); // 画图开始：记下现在的标记
 await C.evaluate(() => MPStore.put("photo:照片保护测试", { src: "data:image/gif;base64,R0lGODlhAQABAAAAACy=", t: Date.now() })); // 画的期间，小陈手动换了图
 await syncBoth(C, M);
-const sk0 = serverSkips;
-await rpcCall(M, "mp_push_server", { items: [{ id: "photo:照片保护测试", data: { path: "f0123456789abcdef01234567/late-ai.jpg", ai: true, t: Date.now() }, by: "ai", expect: mk0 }] }); // 画好的结果迟到
-check("照片保护：画图期间手动换了图，迟到的画图结果不写，库里还是手动换的那张", /ACy=$/.test(db.get("photo:照片保护测试").data.src || "") && !db.get("photo:照片保护测试").data.path && serverSkips === sk0 + 1, JSON.stringify(db.get("photo:照片保护测试").data).slice(0, 120));
+const late0 = await rpcCall(M, "mp_push_server", { items: [{ id: "photo:照片保护测试", data: { path: "f0123456789abcdef01234567/late-ai.jpg", ai: true, t: Date.now() }, by: "ai", expect: mk0 }] }); // 画好的结果迟到
+check("照片保护（原来有图）：画图期间手动换了图，迟到的结果不写，库里还是手动那张，回 skipped", /ACy=$/.test(db.get("photo:照片保护测试").data.src || "") && !db.get("photo:照片保护测试").data.path && (late0.skipped || []).includes("photo:照片保护测试"), JSON.stringify(late0));
+// 起点二：原来没图
 const mk1 = await rpcCall(M, "mp_photo_marker", { item_id: "photo:画图没图测试" });
-await rpcCall(M, "mp_push_server", { items: [{ id: "photo:画图没图测试", data: { path: "f0123456789abcdef01234567/new-ai.jpg", ai: true, t: Date.now() }, by: "ai", expect: mk1 }] });
-check("照片保护：原来没图（标记 none）、期间没人动，画好的结果照常写", mk1 === "none" && db.get("photo:画图没图测试").data.path === "f0123456789abcdef01234567/new-ai.jpg");
-await M.evaluate(() => { MPStore.del("photo:照片保护测试"); MPStore.del("photo:画图没图测试"); });
+await C.evaluate(() => MPStore.put("photo:画图没图测试", { src: "data:image/gif;base64,R0lGODlhAQABAAAAACz=", t: Date.now() })); // 画的期间手动放了一张
+await syncBoth(C, M);
+const late1 = await rpcCall(M, "mp_push_server", { items: [{ id: "photo:画图没图测试", data: { path: "f0123456789abcdef01234567/new-ai.jpg", ai: true, t: Date.now() }, by: "ai", expect: mk1 }] });
+check("照片保护（原来没图）：画图期间手动放了图，迟到的结果不写，回 skipped", mk1 === "none" && /ACz=$/.test(db.get("photo:画图没图测试").data.src || "") && (late1.skipped || []).includes("photo:画图没图测试"), JSON.stringify(late1));
+// 刷新后显示的也是手动那张
+await C.reload(); await C.waitForTimeout(600);
+check("照片保护：刷新后这部手机显示的是手动换的那张", await C.evaluate(() => /ACy=$/.test((MPStore.get("photo:照片保护测试") || {}).src || "") && /ACz=$/.test((MPStore.get("photo:画图没图测试") || {}).src || "")));
+// 原来没图、期间没人动，照常写
+const mk2 = await rpcCall(M, "mp_photo_marker", { item_id: "photo:画图没人动测试" });
+const ok2 = await rpcCall(M, "mp_push_server", { items: [{ id: "photo:画图没人动测试", data: { path: "f0123456789abcdef01234567/ok-ai.jpg", ai: true, t: Date.now() }, by: "ai", expect: mk2 }] });
+check("照片保护：原来没图、期间没人动，画好照常写，没有 skipped", mk2 === "none" && db.get("photo:画图没人动测试").data.path === "f0123456789abcdef01234567/ok-ai.jpg" && !(ok2.skipped || []).length);
+// 无图并发：两个结果都带 expect=none 同时到，只有先到的写上（后到的撞上已有图，不写）
+const mk3 = await rpcCall(M, "mp_photo_marker", { item_id: "photo:画图并发测试" });
+const [ra, rb] = await Promise.all([
+  rpcCall(M, "mp_push_server", { items: [{ id: "photo:画图并发测试", data: { path: "f0123456789abcdef01234567/a.jpg", ai: true }, by: "ai", expect: mk3 }] }),
+  rpcCall(C, "mp_push_server", { items: [{ id: "photo:画图并发测试", data: { path: "f0123456789abcdef01234567/b.jpg", ai: true }, by: "ai", expect: mk3 }] })]);
+check("照片保护：原来没图、两个结果同时到，只写上一个，另一个回 skipped", ((ra.skipped || []).length + (rb.skipped || []).length) === 1);
+// #142066 ②：老记录（没 _ver）标记按内容算，旧页面 pending 被拒刷新了时间，标记不变，AI 结果照常写
+db.set("photo:老记录测试", { id: "photo:老记录测试", data: { path: "f0123456789abcdef01234567/legacy.jpg", ai: true }, deleted: false, by: "ai", at: tick() });
+const mk4 = await rpcCall(M, "mp_photo_marker", { item_id: "photo:老记录测试" });
+await rawPush(C, [{ id: "photo:老记录测试", data: { pending: true, t: Date.now() }, by: "chen" }]); // 被拒，只刷新时间
+const ok4 = await rpcCall(M, "mp_push_server", { items: [{ id: "photo:老记录测试", data: { path: "f0123456789abcdef01234567/legacy-new.jpg", ai: true }, by: "ai", expect: mk4 }] });
+check("照片保护：老记录被旧页面推 pending（拒写刷新时间）后，标记不变，AI 结果照常写", /^c:/.test(mk4) && db.get("photo:老记录测试").data.path === "f0123456789abcdef01234567/legacy-new.jpg" && !(ok4.skipped || []).length, mk4 + " " + JSON.stringify(ok4));
+// #142077 ②：base 相等、但 path 和 src 都是空的写入，也盖不掉原图
+const curVer = db.get("photo:老记录测试").data._ver;
+await rawPush(C, [{ id: "photo:老记录测试", data: { path: "", src: "", t: Date.now() }, by: "chen", base: curVer }]);
+check("照片保护：base 相等但写进来的是空的（没 path 没 src），原图保留", db.get("photo:老记录测试").data.path === "f0123456789abcdef01234567/legacy-new.jpg");
+await M.evaluate(() => ["photo:照片保护测试", "photo:画图没图测试", "photo:画图没人动测试", "photo:画图并发测试", "photo:老记录测试"].forEach((k) => MPStore.del(k)));
 // —— 写入开关（小管家 #141939）：测的是正式函数用的同一份 supabase/functions/_shared/write-switch.js ——
 const { writeGate } = await import(new URL("../supabase/functions/_shared/write-switch.js", import.meta.url).href);
 const fakeSecrets = (rows) => async (k) => (k in rows ? rows[k] : null);
