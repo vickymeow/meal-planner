@@ -150,14 +150,28 @@ check("白天打开首页默认看今天", /今天|今晚/.test(await M.locator(
 check("首页竖排标题是 一味/两味/三味/留白/趁热 之一", /一味|两味|三味|留白|趁热/.test(await M.locator("#home-root .hm-vt").innerText()), (await M.locator("#home-root .hm-vt").innerText()).replace(/\n/g, ""));
 check("首页有日期全写（几月几 周几）", /[一二三四五六七八九十]+月.*周./.test(await M.locator("#home-root .hm-su").innerText()), await M.locator("#home-root .hm-su").innerText());
 const hmHd = await M.locator("#home-root .hm-hd").allInnerTexts();
-check("首页栏目有 谁来吃 / 近况", hmHd.includes("谁来吃") && hmHd.includes("近况"), hmHd.join("、"));
+check("首页栏目有 谁来吃 / 近况", hmHd.some((t) => t.startsWith("谁来吃")) && hmHd.includes("近况"), hmHd.join("、"));
+// 返工（Vicky #140456、Codex #140457）：说明文字拿掉；没定菜时「X还没定菜」+「选晚饭」在首屏；早餐写「选我的早餐」
+const hmAll = await M.locator("#home-root").innerText();
+check("返工：首页没有「按平时四人」「还没人改」「点自己的头像」「默认做」这类说明", !/按平时|还没人改|点自己的头像|默认做/.test(hmAll));
+check("返工：没定菜，「今天还没定菜」和「选晚饭」在首屏", /今天还没定菜/.test(await M.locator("#home-root .hm-nodn").innerText()) && await M.evaluate(() => { const b = document.querySelector('#home-root .hm-nodn [data-act="add"]').getBoundingClientRect(); return b.bottom <= innerHeight - 90; }));
+check("返工：「谁来吃」标题后写总人数，人数只说一次", /谁来吃\s*四人/.test(await M.locator("#home-root .hm-din .hm-hd").innerText()) && !/四人/.test(await M.locator("#home-root .hm-su").innerText()));
+check("返工：妈妈首页早点写「选我的早餐」", /选我的早餐/.test(await M.locator("#home-root .hm-bf").innerText()) && !/改我自己的早饭/.test(hmAll));
+// 返工：从明天进「定一周」，顶上「‹ 回首页」和所选日期；底栏首页不亮；回去还是明天
+await M.locator("#home-root .hm-days button").nth(1).click(); await M.waitForTimeout(100);
+await M.click("#home-plan"); await M.waitForTimeout(150);
+check("返工：定一周顶上有「‹ 回首页」和所选日期（明天）", await M.locator("#wk-back-mom").isVisible() && /明天/.test(await M.locator("#wk-date-mom").innerText()), await M.locator("#wk-date-mom").innerText());
+check("返工：在定一周里底栏「首页」不亮", !(await M.locator("#nav-today").getAttribute("class") || "").includes("on"));
+await M.click("#wk-back-mom"); await M.waitForTimeout(150);
+check("返工：「‹ 回首页」回去日期不丢", await M.locator("#view-home").isVisible() && /明/.test(await M.locator("#home-root .hm-days button.on").innerText()));
+await M.locator("#home-root .hm-days button").nth(0).click(); await M.waitForTimeout(100);
 check("妈妈首页有「定一周」「照着做」两个入口", await M.locator("#home-plan").isVisible() && await M.locator("#home-cook").isVisible());
 check("家里人首页有「我的安排 / 本周菜单」入口，没有妈妈那两个", await C.locator("#home-week").isVisible() && (await C.locator("#home-plan, #home-cook").count()) === 0);
 check("首页暖心话：妈妈和家里人各一套", (await M.locator("#home-root .hm-wm b").innerText()) !== "" && (await C.locator("#home-root .hm-wm b").innerText()) !== "");
 await M.locator("#home-root .hm-days button").nth(1).click(); await M.waitForTimeout(100);
 check("点日子换到那一天", /明/.test(await M.locator("#home-root .hm-days button.on").innerText()));
 await M.locator("#home-root .hm-days button").nth(0).click(); await M.waitForTimeout(100);
-check("今天没定菜：妈妈首页不出「＋ 添一道」，出心愿", (await M.locator('#home-root [data-act="add"]').count()) === 0 && await M.locator("#home-root .hm-wi").isVisible());
+check("今天没定菜：妈妈首页不出「＋ 添一道」，出心愿", (await M.locator('#home-root [data-act="add"]', { hasText: "添一道" }).count()) === 0 && await M.locator("#home-root .hm-wi").isVisible());
 // 家里人：前一天点过早饭、这天还没点 →「同上次」一下点好
 const [hmD1, hmD2] = await C.evaluate(() => { const f = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }; return [f(5), f(6)]; });
 await C.evaluate(([a, b]) => { MPStore.put("bf:" + a + ":chen", { dish: "馄饨", dishes: ["馄饨", "豆浆"] }); MPStore.del("bf:" + b + ":chen"); }, [hmD1, hmD2]);
@@ -262,7 +276,7 @@ check("我的早饭里写着两样", /豆浆、烧卖/.test(await C.locator("#fa
 check("早饭备注显示在自己那一行", /豆浆不要太甜/.test(await C.locator("#fam-breakfast .d-row").nth(2).innerText()));
 check("有「本周菜单」页签", /本周菜单/.test(await C.locator("#dtab-menu").innerText()));
 check("家里人版没有 1 2 3 编号", !/[0-9] · /.test(await C.locator("#family-main").innerText()));
-check("家里人版样式和妈妈版统一：页签在最上面、日期下面有节气暖心话", await C.evaluate(() => { const sc = document.querySelector("#view-family .screen-scroll"); return sc.firstElementChild.classList.contains("switch") && !!document.querySelector("#fam-meta .dm-warm"); }));
+check("家里人版样式和妈妈版统一：页签在最上面、日期下面有节气暖心话", await C.evaluate(() => { const sc = document.querySelector("#view-family .screen-scroll"); const f = sc.firstElementChild; return (f.classList.contains("switch") || (f.classList.contains("wk-top") && f.nextElementSibling.classList.contains("switch"))) && !!document.querySelector("#fam-meta .dm-warm"); }));
 await C.click("#dtab-menu");
 await C.waitForTimeout(150);
 check("本周菜单里能选周几看妈妈做什么，默认今天", (await C.locator("#fam-day-strip .day-chip").count()) === 7 && /今天/.test(await C.locator("#fam-day-strip .day-chip.on").innerText()));
@@ -327,8 +341,8 @@ await C.locator("#guest-count-row .g-count-btn", { hasText: "1 位" }).click();
 await C.click("#guest-add-btn"); await C.waitForTimeout(150);
 const gAfter = await gRows();
 check("改完只剩一条，人数换成新的", gAfter.length === 1 && gAfter[0] === 1, JSON.stringify(gAfter));
-const homeN = await C.locator("#home-root .hm-avs .hm-av:not(.off)").count(), whoTxt = await C.locator("#home-root .hm-who").innerText();
-check("改完谁来吃总数对（在家的 + 1 位客人）", whoTxt.includes("预计" + "零一二三四五六七八九十"[homeN + 1] + "人"), whoTxt.replace(/\n/g, " "));
+const homeN = await C.locator("#home-root .hm-avs .hm-av:not(.off)").count(), whoTxt = await C.locator("#home-root .hm-din .hm-hd").innerText();
+check("改完谁来吃总数对（在家的 + 1 位客人）", whoTxt.includes("零一二三四五六七八九十"[homeN + 1] + "人"), whoTxt.replace(/\n/g, " "));
 check("改完按钮回到「＋ 加上客人」", /加上客人/.test(await C.locator("#guest-add-btn").innerText()));
 await C.locator("#home-root .hm-g", { hasText: "姑姑一家" }).click(); await C.waitForTimeout(120);
 await C.locator("#guest-count-row .g-count-btn", { hasText: gOrig + " 位" }).click();

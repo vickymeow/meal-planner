@@ -1633,9 +1633,9 @@
         "<div><b>" + esc(g.any ? "随便，妈妈定" : g.name) + " " + g.people.length + " 份" + (stockOf(g.name) === "out" ? '<span class="out-tag">吃完了</span>' : "") + "</b><p>" + g.people.map(function (x) { return who(x.id, x.note); }).join("") + "</p></div></div>";
     }).join("");
     if (away.length || skip.length) h += '<div class="hm-bl na"><div><b>不用备</b><p>' + away.map(function (pid) { return who(pid, "不在家", 1); }).join("") + skip.map(function (pid) { return who(pid, "不吃", 1); }).join("") + "</p></div></div>";
-    if (unpicked.length) h += '<div class="hm-bl na"><div><b>还没点</b><small>没点的默认做' + esc(D.BF_FALLBACK) + '</small><p>' + unpicked.map(function (pid) { return who(pid, "", 1); }).join("") + "</p></div></div>";
+    if (unpicked.length) h += '<div class="hm-bl na"><div><b>还没点</b><p>' + unpicked.map(function (pid) { return who(pid, "", 1); }).join("") + "</p></div></div>";
     if (!list.length && !away.length) h += '<p class="hm-hs">这天没人在家吃早饭。</p>';
-    if (isHome(id, ui.me, "bf")) h += '<button type="button" class="hm-lk" data-act="bf">改我自己的早饭</button>';
+    if (isHome(id, ui.me, "bf")) h += '<button type="button" class="hm-lk" data-act="bf">选我的早餐</button>';
     return h + "</section>";
   }
   function homeBreakfastMine(id) {
@@ -1644,11 +1644,10 @@
     var real = home && picks.filter(function (n) { return n !== D.BF_ANY && n !== D.BF_SKIP; });
     var h = '<section class="hm-cd hm-bf"><h2 class="hm-hd">' + esc(dayName(id)) + "的早点</h2>";
     h += '<button type="button" class="hm-bl hm-mb" data-act="' + (home ? "bf" : "bfhome") + '">' + (real && real.length ? real.slice(0, 2).map(function (n) { return dishMedia(n, "hm-bl-pl"); }).join("") : "") +
-      "<div><b>" + esc(label) + "</b>" + (home && nt ? "<p>" + esc(nt) + "</p>" : "") + (home && !picks.length && !bfOff(me) ? "<p>不点就做" + esc(D.BF_FALLBACK) + "</p>" : "") + '</div><span class="hm-chg">' + (home ? "改" : "改成在家") + "</span></button>";
+      "<div><b>" + esc(label) + "</b>" + (home && nt ? "<p>" + esc(nt) + "</p>" : "") + '</div><span class="hm-chg">' + (home ? "选我的早餐" : "改成在家") + "</span></button>";
     // 照 mock：这天还没点、前一天点过 →「同上次：…」一下点好
     var pv = prevBfPicks(id, me);
     if (home && !bfOff(me) && !picks.length && pv.length) h += '<button type="button" class="hm-go" data-act="bfsame">同上次：' + esc(pv.join("、")) + "</button>";
-    if (home) h += '<button type="button" class="hm-lk" data-act="bfhome">这天早饭不在家</button>';
     return h + "</section>";
   }
   function prevBfPicks(id, pid) {
@@ -1697,9 +1696,12 @@
     }).join("") + '</div><button type="button" class="hm-me" data-act="me" aria-label="' + attr(me.name) + '，我的页面">' + avatarHTML(me) + "</button></div>";
     var title = homeTitle(id);
     h += '<div class="hm-p">';
-    h += '<div class="hm-tb n' + Math.min(dn.length, 4) + '"><h1 class="hm-vt" aria-label="' + attr(homeDayWord(id) + title) + '"><span>' + esc(homeDayWord(id)) + "</span><span>" + esc(title) + "</span></h1>" +
+    h += '<div class="hm-tb n' + Math.min(dn.length, 4) + (dn.length ? "" : " empty") + '"><h1 class="hm-vt" aria-label="' + attr(homeDayWord(id) + title) + '"><span>' + esc(homeDayWord(id)) + "</span><span>" + esc(title) + "</span></h1>" +
       (dn.length ? dn.slice(0, 4).map(function (n, k) { return '<button type="button" class="hm-plate p' + k + '" data-act="recipe" data-name="' + attr(n) + '" aria-label="' + attr(n) + '">' + dishMedia(n, "hm-pl") + "</button>"; }).join("") : EMPTY_PLATE) + "</div>";
-    h += '<p class="hm-su"><b>' + esc(fullDateText(id)) + '</b><span class="hm-ppl">' + (dn.length ? "" : "还没定菜。") + esc(peopleText(id)) + "</span></p>";
+    // 人数只在「谁来吃」里说一次（Codex #140457 ③），这里只写日子
+    h += '<p class="hm-su"><b>' + esc(fullDateText(id)) + "</b></p>";
+    // 没定菜：空盘缩小，「X还没定菜」和「选晚饭」放首屏（Codex #140457 ①）
+    if (!dn.length) h += '<div class="hm-nodn"><b>' + esc(dayName(id)) + "还没定菜</b>" + (mom ? '<button type="button" class="hm-go" data-act="add">选晚饭</button>' : '<button type="button" class="hm-go" data-act="order">添一道想吃的</button>') + "</div>";
     if (pf) {
       var ptxt = pf.preps.length ? pf.preps.map(function (p) { return p.prep; }).join("；") : "不用提前准备";
       h += '<button type="button" class="hm-tp" data-act="toprep"><b>今晚备</b><span>' + esc(ptxt) + (pf.miss.length ? "<small>还差 " + pf.miss.length + " 样：" + esc(pf.miss.slice(0, 4).map(function (it) { return it.name; }).join("、") + (pf.miss.length > 4 ? "…" : "")) + "</small>" : "") + '</span><i aria-hidden="true">›</i></button>';
@@ -1735,14 +1737,14 @@
     // 谁来吃
     var away = D.PEOPLE.filter(function (p) { return !isHome(id, p.id); }), gc = guestCount(id);
     if (past) h += '<div id="hm-guest-slot" hidden></div>';
-    else h += '<section class="hm-cd hm-din"><h2 class="hm-hd">谁来吃</h2><div class="hm-r hm-who"><span>' + (away.length || gc ? "预计" + cnPeople(totalPeople(id)) + "人" : "按平时" + cnPeople(D.PEOPLE.length) + "人") + '</span><div class="hm-avs">' +
+    else h += '<section class="hm-cd hm-din"><h2 class="hm-hd">谁来吃<span>' + cnPeople(totalPeople(id)) + '人</span></h2><div class="hm-r hm-who"><div class="hm-avs">' +
       peopleInOrder().map(function (p) {
         var off = !isHome(id, p.id), inner = avatarHTML(p) + "<small>" + esc(p.id === ui.me ? "我" : p.name) + "</small>";
         return p.id === ui.me ? '<button type="button" class="hm-av' + (off ? " off" : "") + '" data-act="home" aria-pressed="' + !off + '" aria-label="' + attr("我" + dayName(id) + "晚饭" + (off ? "不在家，点一下改成在家" : "在家，点一下改成不在家")) + '">' + inner + "</button>"
           : '<span class="hm-av' + (off ? " off" : "") + '" aria-label="' + attr(p.name + (off ? "不在家" : "在家")) + '">' + inner + "</span>";
       }).join("") + "</div></div>" +
       guests(id).map(function (g) { return '<button type="button" class="hm-r hm-g" data-act="guest" data-id="' + attr(g.id) + '"><span>客人</span><span><b>' + esc(g.label) + "</b> " + (g.count || 1) + ' 位 <span class="hm-chg">改</span></span></button>'; }).join("") +
-      '<p class="hm-hs">' + esc(away.length || gc ? peopleText(id).split("，").slice(1).join("，") : "还没人改。不在家吃，点自己的头像") + '</p><div id="hm-guest-slot"></div></section>';
+      '<div id="hm-guest-slot"></div></section>'; // 说明文字拿掉了（Vicky #140456）：点自己的头像就是改在不在家
     if (!past) {
       h += mom ? homeBreakfastMom(id) : homeBreakfastMine(id);
       if (dn.length) h += homeWishes(id);
@@ -3054,7 +3056,8 @@
     if (v === "family" && isMom()) v = "today";
     ui.view = v;
     VIEWS.forEach(function (k) { $("view-" + k).hidden = k !== v; });
-    [["nav-today", v === "home" || v === "today" || v === "family"], ["nav-album", v === "album"], ["nav-menu", v === "menu"], ["nav-buy", v === "buy"]].forEach(function (x) {
+    // 定一周 / 我的安排是从首页点进来的二级页：底栏哪个都不亮，顶上有「‹ 回首页」
+    [["nav-today", v === "home"], ["nav-album", v === "album"], ["nav-menu", v === "menu"], ["nav-buy", v === "buy"]].forEach(function (x) {
       $(x[0]).classList.toggle("on", x[1]);
       if (x[1]) $(x[0]).setAttribute("aria-current", "page"); else $(x[0]).removeAttribute("aria-current");
     });
@@ -3063,6 +3066,19 @@
     var sc = $("view-" + v).querySelector(".screen-scroll"); if (sc) sc.scrollTop = 0;
   }
   $("nav-today").addEventListener("click", function () { if (ui.view !== "home") { showView("home"); renderHome(); } else { var sc = $("view-home").querySelector(".screen-scroll"); if (sc) sc.scrollTop = 0; } });
+  // 回首页：带着在二级页里选的那天回去，日期不丢
+  function backHome() {
+    var d = isMom() ? (ui.mode === "cook" ? ui.cookDay : ui.planDay) : ui.famDay;
+    if (d && days().indexOf(d) !== -1) ui.homeDay = d;
+    showView("home"); renderHome();
+  }
+  $("wk-back-mom").addEventListener("click", backHome);
+  $("wk-back-fam").addEventListener("click", backHome);
+  function renderWkTop() {
+    var dm = ui.mode === "cook" ? ui.cookDay : ui.planDay;
+    if (dm) $("wk-date-mom").textContent = fullDateText(dm);
+    if (ui.famDay) $("wk-date-fam").textContent = fullDateText(ui.famDay);
+  }
   $("nav-album").addEventListener("click", function () { if (ui.view !== "album") ui.albumPage = 0; showView("album"); });
   $("nav-menu").addEventListener("click", function () { showView("menu"); });
   $("nav-buy").addEventListener("click", function () { showView("buy"); });
@@ -3286,6 +3302,7 @@
     if (isMom()) { renderMomPlan(); renderCook(); }
     else renderFamily();
     renderHome();
+    renderWkTop();
     if (ui.view === "album") renderAlbum();
     renderMenu(); renderBuy(); renderHistory(); renderFeedback(); renderProfile();
     renderXhsNews();
