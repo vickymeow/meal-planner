@@ -57,7 +57,24 @@ console.log(JSON.stringify({ ev: "mp-req", fn: "mp-import", task: "import", cap:
 
 ### 照片记录保护（PHOTOS-PRIVATE.md 第 0 步）
 
-`supabase/migrations/20261218_photo_record_guard.sql` 改的是同步函数 `mp_push`，执行前要 Vicky 点头。前端热修也要带「状态写 `photojob:*`」那两处，照 batch2 `js/app.js` 的 `needsPhoto`、`nextAiPhoto` 里搜 `photojob`。
+**规则**（小管家 #141964、#141986）：`photo:*` 库里已经有 `path` 时，没 `path` 的写入要看它依据的版本（`base`）。
+- 没带 `base`（旧页面），或者 `base` 比库里这一条旧（离线排队的过期写入），一律不覆盖。
+- 主动换图（看着当前图换的，`base` 是当前版本）、带 `path` 的写入、删除，照常写。
+
+**前端热修要带上的**：
+- `js/store.js` 整份从 batch2 拿：推送时带 `base`，拉取时记 `sat`，支持换成测试副本推送；
+- `js/app.js`：`needsPhoto`、`nextAiPhoto` 里的 `photojob`，和 `boot()` 里 `?pushrpc=` 那三行。
+
+**先在测试副本上测，不动正式 `mp_push`**（小管家 #141984）：
+1. 执行 `supabase/migrations/20261218_photo_record_guard_test.sql`：新建 `mp_push_guard_test`，只认测试家庭（`mp_secrets` 的 `shoptest-household`），规则跟正式版一模一样。正式 `mp_push` 不变。
+2. 预览打开时加 `?h=<测试家庭>&pushrpc=guardtest`，这部手机就改用测试副本推送；`?pushrpc=off` 换回来。
+3. 测三件：
+   - 旧页面写的 pending 盖不掉 path（用不带 base 的推送模拟）；
+   - 离线排队的过期 src（base 早于库里版本）重连后盖不回新 path，刷新后还是新图；
+   - 看着当前图手动换照片照常成功。
+4. 测完：`drop function public.mp_push_guard_test(text, jsonb);`
+
+测过了，再由 Vicky 点头执行正式的 `supabase/migrations/20261218_photo_record_guard.sql`。
 
 ### 前端还要手工加两处提示（可选，补丁里没有）
 

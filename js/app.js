@@ -3595,6 +3595,9 @@
   // ---------- 启动 ----------
   function boot() {
     var q = new URLSearchParams(location.search);
+    // 隔离测试（hotfix/README.md）：?pushrpc=guardtest 让这部手机改用测试副本 mp_push_guard_test 推送（它只认测试家庭）；?pushrpc=off 换回来
+    if (q.get("pushrpc") === "guardtest") LS.set("mp:pushrpc", "mp_push_guard_test");
+    if (q.get("pushrpc") === "off") LS.set("mp:pushrpc", null);
     var h = q.get("h");
     if (h && /^[0-9a-zA-Z_-]{24,}$/.test(h)) LS.set("mp:h", h); else h = LS.get("mp:h", null);
     var me = q.get("me");

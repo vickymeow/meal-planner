@@ -33,6 +33,7 @@ const pushSubs = [], notifyCalls = [];
 let clock = Date.parse("2026-01-01T00:00:00Z");
 const tick = () => new Date((clock += 1)).toISOString();
 let photoGuardHits = 0;
+const pushBases = [];
 async function fakeSupabase(route) {
   const url = route.request().url();
   const body = JSON.parse(route.request().postData() || "{}");
@@ -44,7 +45,9 @@ async function fakeSupabase(route) {
     // 库里有 path 的 photo:*，不让没 path、没 src、没删的写入（旧页面的 pending）盖掉；照样刷新时间，让它拉回有效记录
     for (const x of body.items) {
       const old = db.get(x.id), nd = x.data || {};
-      const keep = x.id.startsWith("photo:") && old && !old.deleted && old.data && old.data.path && !x.deleted && !nd.path && !nd.src;
+      // 跟 SQL 一样：没 path 的写入，只有 base（依据的服务器版本）不早于库里这一条，才算主动换图；没 base 或过期的不覆盖
+      const keep = x.id.startsWith("photo:") && old && !old.deleted && old.data && old.data.path && !x.deleted && !nd.path && (!x.base || x.base < old.at);
+      if (x.base !== undefined) pushBases.push(x.base);
       if (keep) { photoGuardHits++; db.set(x.id, Object.assign({}, old, { at: tick() })); continue; }
       db.set(x.id, { id: x.id, data: x.data, deleted: !!x.deleted, by: x.by, at: tick() });
     }
@@ -1290,7 +1293,9 @@ check("新页面生成照片、导入都带 cap: path，一次都没被拦（只
 await M.evaluate(() => MPStore.put("photo:照片保护测试", { path: "f0123456789abcdef01234567/guard.jpg", ai: true, t: Date.now() }));
 await syncBoth(M, C);
 const g0 = photoGuardHits;
-await C.evaluate(() => MPStore.put("photo:照片保护测试", { pending: true, t: Date.now(), dev: "旧页面" })); // 模拟旧页面的写法
+// 模拟旧页面：直接调 mp_push，不带 base（旧前端就是这么推的）
+const rawPush = (page, items) => page.evaluate(async (its) => { const c = window.MP_CONFIG; const r = await fetch(c.supabaseUrl + "/rest/v1/rpc/mp_push", { method: "POST", headers: { "Content-Type": "application/json", apikey: c.supabaseKey }, body: JSON.stringify({ h: MPStore.household(), items: its }) }); return r.status; }, items);
+await rawPush(C, [{ id: "photo:照片保护测试", data: { pending: true, t: Date.now(), dev: "旧页面" }, by: "chen" }]);
 await syncBoth(C, M); await syncBoth(C, M);
 check("照片保护：旧页面写的 pending 盖不掉库里已有的 path", db.get("photo:照片保护测试").data.path === "f0123456789abcdef01234567/guard.jpg" && photoGuardHits > g0);
 check("照片保护：被拒的手机拉回库里的有效记录", await C.evaluate(() => (MPStore.get("photo:照片保护测试") || {}).path === "f0123456789abcdef01234567/guard.jpg"), JSON.stringify(await C.evaluate(() => MPStore.get("photo:照片保护测试"))));
@@ -1298,6 +1303,18 @@ await M.evaluate(() => MPStore.put("photo:照片保护测试", { path: "f0123456
 await syncBoth(M, C);
 check("照片保护：新页面换图（带 path）照样成功", db.get("photo:照片保护测试").data.path === "f0123456789abcdef01234567/guard2.jpg");
 check("照片保护：新版把「正在画」记在 photojob:*，不写进 photo:*", ![...db.values()].some((x) => x.id.startsWith("photo:") && x.data && x.data.pending && x.data.dev !== "旧页面"));
+// Codex #141985：旧页离线时排队的过期 src，重连后盖不回新 path；看着当前图手动换照片（带当前 base）照常能写
+// 离线时排队的写入，base 是当时拉到的旧版本；这期间别的手机换成了新 path，重连后这条才推上去
+const staleBase = db.get("photo:照片保护测试").at;
+await M.evaluate(() => MPStore.put("photo:照片保护测试", { path: "f0123456789abcdef01234567/guard3.jpg", ai: true, t: Date.now() }));
+await syncBoth(M); await M.waitForTimeout(100);
+await rawPush(C, [{ id: "photo:照片保护测试", data: { src: "https://旧公开地址/old.jpg", t: Date.now() }, by: "chen", base: staleBase }]);
+await syncBoth(C, M); await syncBoth(C, M);
+check("照片保护：旧页离线排队的过期 src，重连后盖不回新 path", db.get("photo:照片保护测试").data.path === "f0123456789abcdef01234567/guard3.jpg" && !db.get("photo:照片保护测试").data.src, JSON.stringify(db.get("photo:照片保护测试").data));
+check("照片保护：重连的那部手机拉回新 path", await C.evaluate(() => (MPStore.get("photo:照片保护测试") || {}).path === "f0123456789abcdef01234567/guard3.jpg"));
+await C.evaluate(() => MPStore.put("photo:照片保护测试", { src: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", t: Date.now() })); // 看着当前图手动换照片
+await syncBoth(C, M);
+check("照片保护：看着当前图手动换照片（带当前 base）照常能写", /^data:image/.test(db.get("photo:照片保护测试").data.src || "") && pushBases.some(Boolean));
 await M.evaluate(() => MPStore.del("photo:照片保护测试"));
 // —— 写入开关（小管家 #141939）：测的是正式函数用的同一份 supabase/functions/_shared/write-switch.js ——
 const { writeGate } = await import(new URL("../supabase/functions/_shared/write-switch.js", import.meta.url).href);

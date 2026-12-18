@@ -28,8 +28,13 @@
 > - 判断逻辑在 `supabase/functions/_shared/write-switch.js`，smoke 直接测这一份。
 
 0. **先上照片记录保护（改同步函数，要 Vicky 点头）**：执行 `supabase/migrations/20261218_photo_record_guard.sql`。
-   - 规则：库里已经有 `path` 的 `photo:*`，旧页面写来的 `pending` / `failed`（没 path、没 src、没删）不能盖掉，保留原记录，并刷新时间让那部手机拉回有效记录。
-   - 新版换图（带 `path`）、手动换照片（带 `src`）、删掉，照样能写。
+   - 先在测试副本 `mp_push_guard_test` 上测（`20261218_photo_record_guard_test.sql`，只认测试家庭，不动正式的），步骤见 `hotfix/README.md`。
+   - 规则：库里已经有 `path` 的 `photo:*`，没 `path` 的写入只有依据的版本（`base`）不早于库里这一条，才算主动换图，照常写。
+   - 下面两种都不覆盖，保留原记录，并刷新时间让那部手机拉回有效记录：
+     - 旧页面写的 `pending` / `failed`（没带 `base`）；
+     - 离线时排队的过期 `src`（`base` 比库里旧）。
+   - 带 `path` 的新版换图、删除，照样能写。
+   - 旧页面在这期间手动换照片也会被挡（它不带 `base`），刷新成新版再换就行。
    - 新版前端和 `mp-ai` 把「正在画 / 画失败」记在单独的 `photojob:<菜>`，不再写进 `photo:<菜>`。
    - 不先上这一步，只要还有一个旧页面开着，新图的记录就会被它冲掉（测试家庭里复现过，#141960）。
 1. **兼容阶段：前端热修上线 + 脱敏计数（小管家 #141949，照 Codex）**：
