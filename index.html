@@ -19,6 +19,7 @@
     <link rel="stylesheet" href="css/theme-cream.css" />
     <link rel="stylesheet" href="css/home.css" />
     <link rel="stylesheet" href="css/nav-album.css" />
+    <link rel="stylesheet" href="css/unify.css" />
   </head>
   <body>
     <div class="screen" id="screen">
@@ -173,15 +174,18 @@
       <!-- ============ 菜谱 ============ -->
       <section class="view" id="view-menu" aria-label="菜谱" hidden>
         <div class="screen-scroll">
-          <div class="day-head">
-            <div class="day-when">菜谱</div>
-            <div class="day-date" style="font-size:27px">全部的菜都在这</div>
-            <div class="day-note">想做鱼，点「🐟 鱼」。</div>
+          <!-- 返工⑤：照第二版 mock——标题、找一道菜 + 一个「＋」、分类、菜图格子 -->
+          <h1 class="pg-h1">菜谱</h1>
+          <div class="mn-q">
+            <input class="add-input" id="menu-q" type="search" placeholder="找一道菜" aria-label="找一道菜" />
+            <button type="button" class="mn-plus" id="menu-plus" aria-label="加新菜" aria-expanded="false" aria-controls="menu-plus-pop">＋</button>
           </div>
-          <div class="sec" style="margin-top:20px">
-            <button class="menu-add" id="menu-add-btn" type="button">＋ 加一道新菜</button>
-            <button class="menu-rec" id="menu-rec-btn" type="button">✨ 帮我想新菜</button>
-            <button class="menu-add menu-link" id="menu-link-btn" type="button">🔗 贴小红书链接加菜</button>
+          <div class="mn-pop" id="menu-plus-pop" hidden>
+            <button class="menu-add" id="menu-add-btn" type="button">加一道新菜</button>
+            <button class="menu-rec" id="menu-rec-btn" type="button">帮我想新菜</button>
+            <button class="menu-add menu-link" id="menu-link-btn" type="button">贴小红书链接加菜</button>
+          </div>
+          <div class="sec mn-body">
             <div class="switch menu-tabs" id="menu-tabs" role="tablist" aria-label="早饭还是晚饭"></div>
             <div class="filter-row" id="menu-filter" aria-label="按主料找菜"></div>
             <div id="menu-list"></div>

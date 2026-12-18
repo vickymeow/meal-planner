@@ -436,6 +436,17 @@ check("客人那天妈妈屏显示客人", /姑姑一家/.test(await M.locator("
 
 // 5. 菜谱：按「鱼」找；每道菜点得进做法
 await M.click("#nav-menu");
+// 返工⑤：菜谱照 mock——首屏直接看到菜图；加菜、导入、帮想菜收进一个「＋」
+check("返工⑤：菜谱首屏看得到菜图，三个大按钮收进「＋」", !(await M.locator("#menu-add-btn").isVisible()) && await M.locator("#menu-plus").isVisible() && await M.evaluate(() => { const r = document.querySelector("#menu-list .menu-row img, #menu-list .menu-row .dish-tile"); return !!r && r.getBoundingClientRect().top < innerHeight - 100; }));
+await M.click("#menu-plus");
+check("返工⑤：点「＋」出来加菜、帮想菜、贴链接", await M.locator("#menu-add-btn").isVisible() && await M.locator("#menu-rec-btn").isVisible() && await M.locator("#menu-link-btn").isVisible());
+await M.click("#menu-plus");
+await M.fill("#menu-q", "红烧"); await M.waitForTimeout(100);
+const qNames = await M.locator("#menu-list .menu-row .mn-name").allInnerTexts();
+check("返工⑤：「找一道菜」边打边筛", qNames.length > 0 && qNames.every((t) => /红烧/.test(t)), qNames.join("/").replace(/\n/g, " "));
+await M.fill("#menu-q", ""); await M.waitForTimeout(100);
+check("返工⑤：格子里没有上移下移、删掉（手动排菜谱不要了；删掉在做法页里）", (await M.locator("#menu-list .ord-btn, #menu-list .danger").count()) === 0);
+await M.screenshot({ path: `${SHOTS}/24-menu.png` });
 check("菜谱分早饭 / 晚饭两个页签", (await M.locator("#menu-tabs button").count()) === 2 && /晚饭/.test(await M.locator("#menu-tabs button.on").innerText()));
 await M.locator("#menu-tabs button", { hasText: "早饭" }).click();
 check("早饭页签只有早饭菜", /乌冬面/.test(await M.locator("#menu-list").innerText()) && !/红烧肉/.test(await M.locator("#menu-list").innerText()));
@@ -646,7 +657,7 @@ check("听写回来的字自动接着听懂：周五不在家", /(周五|明天|
 await C.locator(".sheet .sheet-close").last().click();
 // 加新菜：AI 写配料和做法
 await C.click("#nav-menu");
-await C.click("#menu-add-btn");
+await C.click("#menu-plus"); await C.click("#menu-add-btn");
 await C.fill(".sheet input.add-input", "酸汤肥牛");
 await C.locator(".sheet .ai-btn").click();
 await C.waitForTimeout(300);
@@ -656,7 +667,7 @@ await C.locator(".sheet .sheet-close").last().click();
 // 在「加新菜」那页说了一整句话：要听懂是「明天晚饭做红烧肉」，不能把整句话当成菜名
 const tmrIso = await M.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); });
 await M.click("#nav-menu");
-await M.click("#menu-add-btn");
+await M.click("#menu-plus"); await M.click("#menu-add-btn");
 await M.fill(".sheet input.add-input", "明天晚上还是吃红烧肉");
 await M.locator(".sheet .sheet-cta").click();
 await M.waitForSelector(".sheet .vp-item");
@@ -668,7 +679,7 @@ check("办完以后上面出现「撤销」", await M.locator("#undo-bar").isVis
 // 撤销：说错了（后天晚饭做东坡肉，一道新菜）→ 点撤销 → 晚饭改回去，新菜也没了，动态里那条也拿掉
 const d2Iso = await M.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 2); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); });
 const before2 = await M.evaluate((d) => JSON.stringify((MPStore.get("dinner:" + d) || {}).dishes || []), d2Iso);
-await M.click("#menu-add-btn");
+await M.click("#menu-plus"); await M.click("#menu-add-btn");
 await M.fill(".sheet input.add-input", "后天晚饭做东坡肉");
 await M.locator(".sheet .sheet-cta").click();
 await M.waitForSelector(".sheet .vp-item");
@@ -679,14 +690,14 @@ await M.locator("#undo-bar .ub-btn").click(); await M.waitForTimeout(300);
 const after2 = await M.evaluate((d) => [JSON.stringify((MPStore.get("dinner:" + d) || {}).dishes || []), !!MPStore.get("dish:东坡肉"), MPStore.list("log:").some((l) => /东坡肉/.test(l.data.text || ""))], d2Iso);
 check("点「撤销」：晚饭改回原样，新菜和动态也拿掉", mid2[0] && mid2[1] && after2[0] === before2 && !after2[1] && !after2[2] && !(await M.locator("#undo-bar").isVisible()), JSON.stringify([mid2, after2]));
 // 没说哪天：「还是吃清蒸鲈鱼」也认得出是菜谱里的菜
-await M.click("#menu-add-btn");
+await M.click("#menu-plus"); await M.click("#menu-add-btn");
 await M.fill(".sheet input.add-input", "还是吃清蒸鲈鱼吧");
 await M.locator(".sheet .sheet-cta").click();
 await M.waitForSelector(".sheet .vp-item");
 check("「还是吃清蒸鲈鱼吧」认出是菜谱里的清蒸鲈鱼", /晚饭做「清蒸鲈鱼」/.test(await M.locator(".sheet .vp-item").first().innerText()));
 await M.locator(".sheet .sheet-close").last().click();
 // 只写一个真的新菜名：照原来的走，不打扰
-await M.click("#menu-add-btn");
+await M.click("#menu-plus"); await M.click("#menu-add-btn");
 await M.fill(".sheet input.add-input", "佛跳墙");
 await M.locator(".sheet .sheet-cta").click(); await M.waitForTimeout(200);
 check("只写一个新菜名，还是照原来的加新菜", /加进晚饭菜谱/.test(await M.locator(".sheet").innerText()) && /佛跳墙/.test(await M.locator(".sheet").innerText()));
@@ -694,7 +705,7 @@ await M.locator(".sheet .sheet-close").last().click();
 // 输入框旁边的小话筒：说一整句也听得懂（假听写回来的是「我周五不在家吃饭。」）
 await C.evaluate(() => { delete navigator.mediaDevices.getUserMedia; });
 await C.click("#nav-menu");
-await C.click("#menu-add-btn");
+await C.click("#menu-plus"); await C.click("#menu-add-btn");
 await C.locator(".sheet .name-row .voice-btn").click();
 await C.waitForSelector("#rec-bar:not([hidden])");
 await C.waitForTimeout(1200);
@@ -811,7 +822,7 @@ const firstRows = await C.locator("#menu-list .menu-row .mn-name").allInnerTexts
 check("想吃的菜排在菜谱最上面（越想吃越靠上）", wantedRows.some((t) => /小酥肉/.test(t)) && firstRows.slice(0, wantedRows.length).join("|") === wantedRows.join("|") && /超想吃|❤️/.test(wantedRows[0]), wantedRows.join(" | ").replace(/\n/g, " "));
 check("想吃带着那句感谢的话", /妈妈辛苦啦/.test(await C.locator("#fam-wishes").innerText()));
 // 加新菜：排在上面，加完问想不想吃
-await C.click("#menu-add-btn");
+await C.click("#menu-plus"); await C.click("#menu-add-btn");
 await C.fill(".sheet input.add-input", "酸菜鱼");
 await C.locator(".sheet .sheet-cta").click();
 await C.locator(".sheet .sheet-cta").click();
@@ -977,7 +988,7 @@ const nextWk = await M.evaluate(() => {
   return { thu: f(thu), diff: Math.round((thu - a) / 86400000) };
 });
 await M.click("#nav-menu");
-await M.click("#menu-add-btn");
+await M.click("#menu-plus"); await M.click("#menu-add-btn");
 await M.fill(".sheet input.add-input", "下周四晚上吃火鸡");
 await M.locator(".sheet .sheet-cta").click();
 await M.waitForSelector(".sheet .vp-item");
@@ -1015,7 +1026,8 @@ await C.locator(".sheet .sheet-close").last().click();
 
 // 贴小红书链接加菜：菜谱页有按钮；不是菜谱的说清楚；读好了能改、加进菜谱，做法页有原帖链接
 await C.click("#nav-menu"); await C.waitForTimeout(150);
-check("菜谱页有「贴小红书链接加菜」", await C.locator("#menu-link-btn").isVisible());
+await C.click("#menu-plus");
+check("菜谱页「＋」里有「贴小红书链接加菜」", await C.locator("#menu-link-btn").isVisible());
 await C.click("#menu-link-btn");
 await C.locator(".sheet textarea").fill("看看这个 http://xhslink.com/notrecipe 复制本条信息");
 await C.locator(".sheet .sheet-cta", { hasText: "读这条" }).click(); await C.waitForTimeout(1100);
@@ -1035,7 +1047,7 @@ check("做法页有「看小红书原帖」", await C.locator(".sheet a", { hasT
 await C.locator(".sheet").screenshot({ path: `${SHOTS}/19-xhs-import.png` });
 // 再贴一次同一条（菜谱里已经有了）：不自动覆盖，给「用这条的做法替换」
 await C.locator(".sheet .sheet-close").last().click();
-await C.click("#menu-link-btn");
+await C.click("#menu-plus"); await C.click("#menu-link-btn");
 await C.locator(".sheet textarea").fill("http://xhslink.com/abc");
 await C.locator(".sheet .sheet-cta", { hasText: "读这条" }).click(); await C.waitForTimeout(1100);
 check("已有同名菜：读好了给「用这条的做法替换」", await C.locator(".sheet .sheet-cta", { hasText: "用这条的做法替换" }).count() === 1);

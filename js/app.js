@@ -1910,7 +1910,7 @@
   }
   function renderMenu() {
     var tabs = $("menu-tabs"); tabs.innerHTML = "";
-    [["breakfast", "🌅 早饭菜谱"], ["dinner", "🍲 晚饭菜谱"]].forEach(function (m) {
+    [["breakfast", "早饭"], ["dinner", "晚饭"]].forEach(function (m) {
       var n = allDishes().filter(function (d) { return d.meal === m[0] || d.meal === "both"; }).length;
       var b = el("button", ui.menuTab === m[0] ? "on" : "", esc(m[1]) + "<small>" + n + " 道</small>"); b.type = "button"; b.setAttribute("role", "tab");
       b.setAttribute("aria-selected", String(ui.menuTab === m[0]));
@@ -1925,12 +1925,13 @@
     if (ui.filter !== "all" && !has[ui.filter]) ui.filter = "all";
     D.CATS.forEach(function (f) {
       if (f.id !== "all" && !has[f.id]) return;
-      fbox.appendChild(btn("filter-chip" + (ui.filter === f.id ? " on" : ""), f.label, function () { ui.filter = f.id; renderMenu(); }));
+      // 返工⑤：分类只写字，不带表情（照 mock）
+      fbox.appendChild(btn("filter-chip" + (ui.filter === f.id ? " on" : ""), String(f.label).replace(/^[^一-龥A-Za-z]+/, "").trim(), function () { ui.filter = f.id; renderMenu(); }));
     });
     var box = $("menu-list"); box.innerHTML = "";
-    var list = mealDishes.filter(function (d) { return ui.filter === "all" || dishTags(d).indexOf(ui.filter) !== -1; });
-    if (ui.filter === "fish" && meal === "dinner") { var h = el("h2", "sec-title"); h.style.marginTop = "6px"; h.textContent = "鱼的做法都在这"; box.appendChild(h); }
-    if (!list.length) box.appendChild(el("div", "wish-none", "这一类还没有菜"));
+    var q = ui.menuQ || "";
+    var list = mealDishes.filter(function (d) { return (ui.filter === "all" || dishTags(d).indexOf(ui.filter) !== -1) && (!q || d.name.indexOf(q) !== -1); });
+    if (!list.length) box.appendChild(el("div", "wish-none", q ? "没找到「" + q + "」，点右上角「＋」添一道" : "这一类还没有菜"));
     list.forEach(function (d, idx) {
       var ws = wishes().filter(function (w) { return w.dish === d.name; });
       var who = ws.map(function (w) { return pname(w.person) + craveOf(w.level).emoji; }).join(" ");
@@ -1949,19 +1950,25 @@
       if (meal === "breakfast" && isMom()) acts.appendChild(d.stock === "out"
         ? btn("mini-btn stock-btn back", "又有了", function () { setStock(d.name, false); }, d.name + "又有了")
         : btn("mini-btn stock-btn", "吃完了", function () { setStock(d.name, true); }, d.name + "吃完了"));
-      acts.appendChild(btn("mini-btn", "看做法", function () { openRecipe(d.name); }));
-      acts.appendChild(btn("ord-btn", "↑", function () { moveDish(list, idx, -1); }, "上移" + d.name));
-      acts.appendChild(btn("ord-btn", "↓", function () { moveDish(list, idx, 1); }, "下移" + d.name));
-      acts.appendChild(btn("mini-btn danger", "删掉", function () {
-        var m = S.get("meta:seeded");
-        var ops = [{ id: "dish:" + d.name, deleted: true }];
-        if (m) ops.push({ id: "meta:seeded", data: Object.assign({}, m, { deleted: (m.deleted || []).concat([d.name]) }) });
-        S.putMany(ops); log("菜谱里删掉了：" + d.name); toast("删掉了：" + d.name);
-      }, "删掉" + d.name));
+      // 返工⑤（照 mock）：格子里只留菜图、菜名和一个主要按钮；看做法点菜图，删掉在做法页里；不再手动排序
       row.appendChild(acts);
       box.appendChild(row);
     });
   }
+  function deleteDish(name) {
+    var m = S.get("meta:seeded");
+    var ops = [{ id: "dish:" + name, deleted: true }];
+    if (m) ops.push({ id: "meta:seeded", data: Object.assign({}, m, { deleted: (m.deleted || []).concat([name]) }) });
+    S.putMany(ops); log("菜谱里删掉了：" + name); toast("删掉了：" + name);
+  }
+  // 菜谱右上角一个「＋」：加一道新菜、帮我想新菜、贴小红书链接都收在里面
+  $("menu-plus").addEventListener("click", function () {
+    var p = $("menu-plus-pop"), open = p.hidden;
+    p.hidden = !open; this.setAttribute("aria-expanded", String(open));
+  });
+  $("menu-plus-pop").addEventListener("click", function (e) { if (e.target.closest("button")) { this.hidden = true; $("menu-plus").setAttribute("aria-expanded", "false"); } });
+  // 找一道菜：边打边筛
+  $("menu-q").addEventListener("input", function () { ui.menuQ = trim(this.value); renderMenu(); });
   // 一道菜定进好几天的晚饭：点一天定上，再点一下拿掉
   function dinnerDaysRow(name, onChange) {
     var g = el("div", "g-day-row");
@@ -2055,6 +2062,8 @@
     // AI 画：没照片、有照片（自带的、自己拍的）、已经是 AI 图都能点；画好之前原来的照片不动
     row2.appendChild(btn("mini-btn", drawing[name] ? "🎨 正在画…" : ph && ph.src && ph.ai ? "🎨 AI 再换一张" : "🎨 AI 画一张", function () { aiDrawPhoto(name); }));
     if (ph && ph.src && !ph.ai) row2.appendChild(btn("mini-btn", "用回默认图", function () { S.del("photo:" + name); openRecipe(name); }));
+    // 返工⑤：「删掉」从菜谱格子挪到做法页里
+    if (d) row2.appendChild(btn("mini-btn danger rec-del", "从菜谱删掉", function () { deleteDish(name); closeSheet(); }, "从菜谱删掉" + name));
     sheet.appendChild(row2);
     if (d && d.link) { var lk = el("a", "mini-btn", "📕 看小红书原帖"); lk.href = d.link; lk.target = "_blank"; lk.rel = "noopener"; lk.style.cssText = "display:block;text-align:center;margin-top:10px;text-decoration:none"; sheet.appendChild(lk); }
     sheet.appendChild(closeBtn("知道了，返回"));
