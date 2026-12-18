@@ -178,6 +178,8 @@ await tap(C.locator("#home-root .hm-days button").nth(0), 300);
   const cta = C.locator(".sheet .sheet-cta").first();
   if (await cta.isVisible().catch(() => false)) { await cta.click(); await C.waitForTimeout(250); }
   await closeSheet(C); await C.waitForTimeout(200);
+  // 关掉单子后首页会再重画一次：等新的早点块出现「馄饨」再读（小管家 #144086）
+  await C.locator("#home-root .hm-mb", { hasText: "馄饨" }).first().waitFor({ timeout: 4000 }).catch(() => {});
   const mb = await txt(C, '#home-root .hm-mb');
   await scr(C.locator('#home-root .hm-mb'));
   await shot(C, "小陈", "选我的早餐（选好）", "选「馄饨」", `首页早点写「${mb.replace(/\n/g, " ").slice(0, 30)}」`, /馄饨/.test(mb));
