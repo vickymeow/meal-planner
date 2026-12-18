@@ -33,6 +33,15 @@ const pushSubs = [], notifyCalls = [];
 let clock = Date.parse("2026-01-01T00:00:00Z");
 const tick = () => new Date((clock += 1)).toISOString();
 let photoGuardHits = 0, serverSkips = 0;
+// 画图闸门（#142092 ⑧）：name 对上的那次手动画图，在写库之前停住，等测试 release
+const photoGate = { name: null, wait: null, release: null, started: () => {}, startedP: null };
+function armPhotoGate(name) {
+  photoGate.name = name;
+  photoGate.wait = new Promise((res) => { photoGate.release = res; });
+  photoGate.startedP = new Promise((res) => { photoGate.started = res; });
+}
+// 照片现在的标记（跟 SQL 的 mp_photo_marker_of 一样）
+function markerOfItem(it) { const v = (s) => s !== undefined && s !== null && String(s) !== ""; if (!it || it.deleted || !it.data || (!v(it.data.path) && !v(it.data.src))) return "none"; return v(it.data._ver) ? it.data._ver : "c:" + (it.data.path || "") + "|" + (it.data.src || ""); }
 const pushBases = [];
 async function fakeSupabase(route) {
   const url = route.request().url();
@@ -113,7 +122,7 @@ async function phone(me, tz) {
   });
   await ctx.route("**/image.pollinations.ai/**", (r) => r.abort()); // 测「配不出图」时的暖色方块
   // 假的 AI：句子里带「AI测试」时假装 Qwen 听懂了；其他时候假装还没开通（走本地规则）
-  await ctx.route("**/functions/v1/mp-ai", (r) => {
+  await ctx.route("**/functions/v1/mp-ai", async (r) => {
     const b = JSON.parse(r.request().postData() || "{}");
     if (b.task === "intent" && /AI测试/.test(b.text || "")) {
       const day = (b.days || [])[3].split(" ")[0];
@@ -123,6 +132,19 @@ async function phone(me, tz) {
     }
     // 跟正式 mp-ai 一样（#141898）：没带 cap: "path" 的旧页面生成照片一律拦住，叫它刷新
     if (b.task === "photo" && b.cap !== "path") { aiCalls.oldPhoto = (aiCalls.oldPhoto || 0) + 1; return r.fulfill({ status: 426, contentType: "application/json", body: JSON.stringify({ error: "refresh", message: "请刷新页面" }) }); }
+    // #142092 ⑧：照 mp-ai 的顺序走一遍——开始时记标记 → 画（这里停住，等测试放行）→ 带 expect 写库 → 被跳过就回 409 stale。
+    // 停在「写库之前」，不是只让浏览器晚收到响应
+    if (b.task === "photo" && b.manual && photoGate.name === b.name) {
+      aiCalls.manualPhoto.push(b.name);
+      const expect = markerOfItem(db.get("photo:" + b.name));
+      photoGate.started();
+      await photoGate.wait; // 生成中：测试在这期间手动放一张图
+      const cur = markerOfItem(db.get("photo:" + b.name));
+      if (cur !== expect) return r.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "stale", message: "画的时候照片已经换过了，没盖上去" }) });
+      const at = tick();
+      db.set("photo:" + b.name, { id: "photo:" + b.name, data: { path: "f0123456789abcdef01234567/gate-ai.jpg", ai: true, _ver: at }, deleted: false, by: "ai", at });
+      return r.fulfill({ contentType: "application/json", body: JSON.stringify({ path: "f0123456789abcdef01234567/gate-ai.jpg" }) });
+    }
     if (b.task === "photo") { (b.manual ? aiCalls.manualPhoto : aiCalls.photo).push(b.name); return r.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: "photo_failed" }) }); }
     // 私有存储（#140779）：假的 sign，只签这个家目录（f 开头）下的；签出来的链接用一张内嵌小图
     if (b.task === "sign") { aiCalls.sign = (aiCalls.sign || 0) + 1; const urls = {}; (b.paths || []).filter((p) => /^f[0-9a-f]{24}\//.test(p)).forEach((p) => { urls[p] = "data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==#" + p; }); return r.fulfill({ contentType: "application/json", body: JSON.stringify({ urls, ttl: 21600 }) }); }
@@ -1400,6 +1422,26 @@ check("照片保护（原来没图）：画图期间手动放了图，迟到的�
 // 刷新后显示的也是手动那张
 await C.reload(); await C.waitForTimeout(600);
 check("照片保护：刷新后这部手机显示的是手动换的那张", await C.evaluate(() => /ACy=$/.test((MPStore.get("photo:照片保护测试") || {}).src || "") && /ACz=$/.test((MPStore.get("photo:画图没图测试") || {}).src || "")));
+// #142092 ⑧：原来没图，生成期间手动加了图——在 mp-ai 写库之前把生成停住，手动图写进去再放行
+await C.evaluate(() => MPStore.del("photo:红烧带鱼")); await syncBoth(C, M);
+armPhotoGate("红烧带鱼");
+await C.click("#nav-menu"); await C.waitForTimeout(150);
+await C.locator("#menu-tabs button", { hasText: "晚饭" }).click();
+await C.locator("#menu-list .menu-row", { hasText: "红烧带鱼" }).first().click(); await C.waitForTimeout(150);
+if (!(await C.locator(".sheet .rec-grid").isVisible())) await C.locator(".sheet .rec-more").click();
+await C.locator(".sheet .mini-btn", { hasText: "AI 画一张" }).click();
+await photoGate.startedP; // 生成已经开始、记了标记，停在写库之前
+await M.evaluate(() => MPStore.put("photo:红烧带鱼", { src: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", t: Date.now() })); // 期间妈妈手动放了一张
+await syncBoth(M); await M.waitForTimeout(100);
+photoGate.release(); // 放行：生成继续写库
+await C.waitForTimeout(400);
+check("照片保护（原来没图，生成期间手动加图）：手机收到 stale 提示", /照片已经换过了/.test(await C.locator("#toast").innerText()), await C.locator("#toast").innerText());
+check("照片保护（原来没图，生成期间手动加图）：库里是手动那张", /ACw=$/.test((db.get("photo:红烧带鱼") || { data: {} }).data.src || "") && !(db.get("photo:红烧带鱼").data.path));
+await C.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+await C.reload(); await C.waitForTimeout(600);
+check("照片保护（原来没图，生成期间手动加图）：刷新后显示的也是手动那张", await C.evaluate(() => { const p = MPStore.get("photo:红烧带鱼") || {}; return /ACw=$/.test(p.src || "") && !p.path; }));
+photoGate.name = null;
+await M.evaluate(() => MPStore.del("photo:红烧带鱼")); await syncBoth(M, C);
 // 原来没图、期间没人动，照常写
 const mk2 = await rpcCall(M, "mp_photo_marker", { item_id: "photo:画图没人动测试" });
 const ok2 = await rpcCall(M, "mp_push_server", { items: [{ id: "photo:画图没人动测试", data: { path: "f0123456789abcdef01234567/ok-ai.jpg", ai: true, t: Date.now() }, by: "ai", expect: mk2 }] });
@@ -1438,7 +1480,9 @@ check("写入开关：开关都开着，没列出的任务名照样拒（未知�
 const bothOn = await gateRes({ "write:photos": "on", "write:tts": "on" });
 check("写入开关：两个都开，三种写入都放行", bothOn.every((g) => g === null));
 check("妈妈手机没有脚本报错", mom.errors.length === 0, mom.errors.join(" | "));
-check("小陈手机没有脚本报错", chen.errors.length === 0, chen.errors.join(" | "));
+// 「生成期间手动加图」那条故意让服务端回 409 stale，浏览器会记一条加载失败，这一条不算脚本报错（只排除一条）
+const chenErrs = chen.errors.slice(); const i409 = chenErrs.findIndex((e) => /409 \(Conflict\)/.test(e)); if (i409 !== -1) chenErrs.splice(i409, 1);
+check("小陈手机没有脚本报错", chenErrs.length === 0, chenErrs.join(" | "));
 
 await browser.close();
 server.close();
