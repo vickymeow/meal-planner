@@ -153,7 +153,8 @@
       var ids = [];
       list.forEach(function (x) {
         var del = !!x.deleted;
-        var prev = items[x.id], base = prev && prev.sat || null;
+        // base：照片记录用服务器打的内容版本 _ver（跟拉取用的 updated_at 分开，小管家 #141995）；别的记录不用
+        var prev = items[x.id], base = prev && !prev.deleted && prev.data && prev.data._ver ? String(prev.data._ver) : null;
         // 同一条还在排队没推上去：沿用排队那条的 base（依据的还是那时看到的服务器版本）
         var queued = pending.filter(function (p) { return p.id === x.id; })[0];
         if (queued) base = queued.base || base;

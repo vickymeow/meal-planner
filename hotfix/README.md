@@ -57,9 +57,9 @@ console.log(JSON.stringify({ ev: "mp-req", fn: "mp-import", task: "import", cap:
 
 ### 照片记录保护（PHOTOS-PRIVATE.md 第 0 步）
 
-**规则**（小管家 #141964、#141986）：`photo:*` 库里已经有 `path` 时，没 `path` 的写入要看它依据的版本（`base`）。
-- 没带 `base`（旧页面），或者 `base` 比库里这一条旧（离线排队的过期写入），一律不覆盖。
-- 主动换图（看着当前图换的，`base` 是当前版本）、带 `path` 的写入、删除，照常写。
+**规则**（小管家 #141964、#141986、#141995）：服务器给 `photo:*` 的内容打内容版本 `_ver`，跟拉取用的 `updated_at` 分开。库里 `path` 有值（空串、null 不算）时，`path` 没值的写入要看它带的 `base`。
+- 没带 `base`（旧页面），或者 `base` 跟当前 `_ver` 不一样（离线排队的过期写入），一律不覆盖，只刷新 `updated_at`。
+- `base` 正好等于当前 `_ver` 的主动换图、`path` 有值的写入、删除，照常写。
 
 **前端热修要带上的**：
 - `js/store.js` 整份从 batch2 拿：推送时带 `base`，拉取时记 `sat`，支持换成测试副本推送；

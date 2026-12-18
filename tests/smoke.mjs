@@ -45,11 +45,15 @@ async function fakeSupabase(route) {
     // 库里有 path 的 photo:*，不让没 path、没 src、没删的写入（旧页面的 pending）盖掉；照样刷新时间，让它拉回有效记录
     for (const x of body.items) {
       const old = db.get(x.id), nd = x.data || {};
-      // 跟 SQL 一样：没 path 的写入，只有 base（依据的服务器版本）不早于库里这一条，才算主动换图；没 base 或过期的不覆盖
-      const keep = x.id.startsWith("photo:") && old && !old.deleted && old.data && old.data.path && !x.deleted && !nd.path && (!x.base || x.base < old.at);
+      // 跟 SQL 一样：path 有值（看值不看键）的旧记录，没 path 的写入只有 base 正好等于库里的内容版本 _ver 才写；
+      // 没 base、base 对不上都不覆盖，只刷新拉取时间（at），_ver 不变
+      const val = (v) => v !== undefined && v !== null && String(v) !== "";
+      const keep = x.id.startsWith("photo:") && old && !old.deleted && old.data && val(old.data.path) && !x.deleted && !val(nd.path) && (!val(x.base) || x.base !== old.data._ver);
       if (x.base !== undefined) pushBases.push(x.base);
       if (keep) { photoGuardHits++; db.set(x.id, Object.assign({}, old, { at: tick() })); continue; }
-      db.set(x.id, { id: x.id, data: x.data, deleted: !!x.deleted, by: x.by, at: tick() });
+      const at = tick();
+      const data = !x.deleted && x.id.startsWith("photo:") ? Object.assign({}, x.data, { _ver: at }) : x.data;
+      db.set(x.id, { id: x.id, data, deleted: !!x.deleted, by: x.by, at });
     }
     return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, now: tick() }) });
   }
@@ -1302,10 +1306,31 @@ check("照片保护：被拒的手机拉回库里的有效记录", await C.evalu
 await M.evaluate(() => MPStore.put("photo:照片保护测试", { path: "f0123456789abcdef01234567/guard2.jpg", ai: true, t: Date.now() }));
 await syncBoth(M, C);
 check("照片保护：新页面换图（带 path）照样成功", db.get("photo:照片保护测试").data.path === "f0123456789abcdef01234567/guard2.jpg");
+// #141995 ④ 分阶段：生成中、失败时各查一次——状态在 photojob:*，原图不变
+await M.evaluate(() => MPStore.put("photojob:照片保护测试", { pending: true, t: Date.now(), dev: "新版" }));
+await syncBoth(M, C);
+check("照片保护：生成中——状态在 photojob（pending），原图不变", db.get("photojob:照片保护测试").data.pending === true && db.get("photo:照片保护测试").data.path === "f0123456789abcdef01234567/guard2.jpg");
+await rawPush(M, [{ id: "photojob:照片保护测试", data: { failed: true, t: Date.now() }, by: "ai" }]); // 跟 mp-ai 失败时写的一样
+await syncBoth(M, C);
+check("照片保护：失败时——状态在 photojob（failed），原图不变", db.get("photojob:照片保护测试").data.failed === true && db.get("photo:照片保护测试").data.path === "f0123456789abcdef01234567/guard2.jpg");
 check("照片保护：新版把「正在画」记在 photojob:*，不写进 photo:*", ![...db.values()].some((x) => x.id.startsWith("photo:") && x.data && x.data.pending && x.data.dev !== "旧页面"));
+// #141995 ③ 有效看值不看键：path、src 是空串或 null 的写入，冲不掉有效图
+await rawPush(C, [{ id: "photo:照片保护测试", data: { path: "", src: null, t: Date.now() }, by: "chen" }]);
+await rawPush(C, [{ id: "photo:照片保护测试", data: { path: null, src: "", t: Date.now() }, by: "chen", base: "" }]);
+await syncBoth(C, M);
+check("照片保护：path / src 是空串或 null 的写入，冲不掉有效图", db.get("photo:照片保护测试").data.path === "f0123456789abcdef01234567/guard2.jpg");
+// #141995 ②：内容版本 _ver 跟拉取时间分开——旧 pending 被拒（只刷新拉取时间）后，看着原版本的新页面照样能主动换图
+const verBefore = db.get("photo:照片保护测试").data._ver;
+await rawPush(C, [{ id: "photo:照片保护测试", data: { pending: true, t: Date.now(), dev: "旧页面" }, by: "chen" }]);
+check("照片保护：旧 pending 被拒后，内容版本 _ver 不变（只刷新拉取时间）", db.get("photo:照片保护测试").data._ver === verBefore && db.get("photo:照片保护测试").at !== verBefore);
+await rawPush(C, [{ id: "photo:照片保护测试", data: { src: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", t: Date.now() }, by: "chen", base: verBefore }]);
+await syncBoth(C, M);
+check("照片保护：旧 pending 被拒后，依据原版本的新页面主动换图照样成功", /^data:image/.test(db.get("photo:照片保护测试").data.src || ""));
+await M.evaluate(() => MPStore.put("photo:照片保护测试", { path: "f0123456789abcdef01234567/guard2.jpg", ai: true, t: Date.now() }));
+await syncBoth(M, C);
 // Codex #141985：旧页离线时排队的过期 src，重连后盖不回新 path；看着当前图手动换照片（带当前 base）照常能写
-// 离线时排队的写入，base 是当时拉到的旧版本；这期间别的手机换成了新 path，重连后这条才推上去
-const staleBase = db.get("photo:照片保护测试").at;
+// 离线时排队的写入，base 是当时拉到的旧内容版本；这期间别的手机换成了新 path，重连后这条才推上去
+const staleBase = db.get("photo:照片保护测试").data._ver;
 await M.evaluate(() => MPStore.put("photo:照片保护测试", { path: "f0123456789abcdef01234567/guard3.jpg", ai: true, t: Date.now() }));
 await syncBoth(M); await M.waitForTimeout(100);
 await rawPush(C, [{ id: "photo:照片保护测试", data: { src: "https://旧公开地址/old.jpg", t: Date.now() }, by: "chen", base: staleBase }]);

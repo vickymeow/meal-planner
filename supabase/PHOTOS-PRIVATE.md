@@ -29,10 +29,13 @@
 
 0. **先上照片记录保护（改同步函数，要 Vicky 点头）**：执行 `supabase/migrations/20261218_photo_record_guard.sql`。
    - 先在测试副本 `mp_push_guard_test` 上测（`20261218_photo_record_guard_test.sql`，只认测试家庭，不动正式的），步骤见 `hotfix/README.md`。
-   - 规则：库里已经有 `path` 的 `photo:*`，没 `path` 的写入只有依据的版本（`base`）不早于库里这一条，才算主动换图，照常写。
-   - 下面两种都不覆盖，保留原记录，并刷新时间让那部手机拉回有效记录：
+   - 内容版本：服务器每次真正写进 `photo:*` 的内容，都在 data 里打一个 `_ver`。它跟拉取用的 `updated_at` 分开，拒写时只刷新 `updated_at`、不动 `_ver`。
+   - 规则：库里 `path` 有值（看值不看键，空串、null 不算）的 `photo:*`，`path` 没值的写入只有带的 `base` 正好等于库里当前的 `_ver`，才算主动换图，照常写。
+   - 下面几种都不覆盖，保留原记录，并刷新时间让那部手机拉回有效记录：
      - 旧页面写的 `pending` / `failed`（没带 `base`）；
-     - 离线时排队的过期 `src`（`base` 比库里旧）。
+     - 离线时排队的过期 `src`（`base` 跟当前 `_ver` 不一样）；
+     - `path`、`src` 是空串或 null 的写入。
+   - 现有照片记录还没有 `_ver`：在补上之前，新页面手动换照片（带 src）也会被挡；带 path 的换图不受影响。正式 migration 末尾有一句补 `_ver` 的 SQL（只加字段），要不要执行一起问 Vicky。
    - 带 `path` 的新版换图、删除，照样能写。
    - 旧页面在这期间手动换照片也会被挡（它不带 `base`），刷新成新版再换就行。
    - 新版前端和 `mp-ai` 把「正在画 / 画失败」记在单独的 `photojob:<菜>`，不再写进 `photo:<菜>`。
