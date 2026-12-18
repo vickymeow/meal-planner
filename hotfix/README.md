@@ -81,6 +81,15 @@ console.log(JSON.stringify({ ev: "mp-req", fn: "mp-import", task: "import", cap:
     - 取标记用 `mp_photo_marker_test`，写库用 `mp_push_server_test`（只认测试家庭、只给 `service_role`）；
     - 这两个找不到就报错，**任何情况都不退回** `mp_push`、`mp_push_server`、`mp_photo_marker`，photojob 也一样；
     - 正式 `mp-ai` 必须是 `false`（smoke 查这一行）。
+  - **测试函数怎么出**（小管家 #142123）：`TEST_MODE` 是写死的常量，测试副本要单独部署一份代码，正式那份不动：
+    1. 在本地临时目录复制一份：`supabase/functions/mp-ai/` → `mp-ai-hotfix/`，`_shared/` 照原样留在旁边（相对路径 `../_shared/write-switch.js` 不变）；
+    2. 只在副本里把 `const TEST_MODE = false;` 改成 `true`，别的一个字不改；
+    3. 部署这份，函数名 `mp-ai-hotfix`；副本不提交进仓库；
+    4. **确认真的开了**：先不建 `mp_push_server_test`，在测试家庭点一次生成，要报错、库里没有新图、函数日志里出现 `missing function mp_push_server_test`。这一步过了，再建测试函数跑后面几项（Codex #142125 的顺序：缺函数 → 并发 → 删除后迟到 → 删后重画）。
+  - **正式部署前确认是 false**：
+    1. smoke 里「mp-ai：先取标记……正式版 TEST_MODE = false」那条要过；
+    2. 部署前再看一眼：`grep -n "const TEST_MODE" supabase/functions/mp-ai/index.ts` 要是 `= false;`；
+    3. 部署的目录必须是仓库里的 `supabase/functions/mp-ai`，不是测试用的副本目录。
 
 **前端热修要带上的**：
 - `js/store.js` 整份从 batch2 拿：推送时带 `base`，拉取时记 `sat`，支持换成测试副本推送；
