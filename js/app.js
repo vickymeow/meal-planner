@@ -399,7 +399,7 @@
         return S.syncNow().then(function () { toast("「" + name + "」的新照片换好了"); again(); });
       }, function (e) {
         delete drawing[name];
-        toast(e && e.code === "photo_failed" ? "AI 画图现在用不了，原来的照片先留着" : "没画成，等一下再试");
+        toast(e && e.code === "photo_failed" ? "AI 画图现在用不了，原来的照片先留着" : e && e.code === "refresh" ? "App 有新版了，请刷新页面再试" : "没画成，等一下再试");
         again();
       });
   }
@@ -2355,6 +2355,7 @@
     if (c === "cant_read") return "这条打不开（小红书没让看），换一条试试。";
     if (c === "not_recipe") return "这条看起来不是在教做菜" + (e.why ? "：" + e.why : "。");
     if (c === "no_key") return "AI 还没开通。";
+    if (c === "refresh") return "App 有新版了，请刷新页面再试。";
     return "没读出来，等一下再试。";
   }
   // 底部那条提示：正在读 → 加好了「点击查看」。加好的菜存在家里的库里（xhsAt / xhsBy），
