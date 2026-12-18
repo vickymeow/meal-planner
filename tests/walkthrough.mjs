@@ -75,8 +75,9 @@ const steps = [];
 let n = 0;
 async function shot(p, who, title, did, saw, ok, opts) {
   n++;
-  const file = path.join(OUT_DIR, String(n).padStart(2, "0") + ".png");
-  await p.screenshot({ path: file, ...(opts || {}) });
+  // 存 JPEG（质量 72）：PNG 合出来的 PDF 有 12MB，房间附件传不上（小管家 #144096）
+  const file = path.join(OUT_DIR, String(n).padStart(2, "0") + ".jpg");
+  await p.screenshot({ path: file, type: "jpeg", quality: 72, ...(opts || {}) });
   steps.push({ n, who, title, did, saw, ok, file });
   console.log((ok ? "✓ " : "✗ ") + n + " " + who + " · " + title + " — " + saw);
 }
@@ -308,7 +309,7 @@ ${fatal ? `<p class="no">脚本中途停了：${esc(String(fatal.message || fata
 <p class="k">没测：真 iPhone（Safari 渲染、翻页、影子）、跨设备真机、正式 Muse、真照片抠图（这次不做）。照片是测试样图。</p></div>`;
 for (const s of steps) {
   const b64 = fs.readFileSync(s.file).toString("base64");
-  html += `<div class="pg"><img src="data:image/png;base64,${b64}"><div class="tx"><h2>${s.n}. ${esc(s.who)} · ${esc(s.title)}</h2>
+  html += `<div class="pg"><img src="data:image/jpeg;base64,${b64}"><div class="tx"><h2>${s.n}. ${esc(s.who)} · ${esc(s.title)}</h2>
 <p><span class="k">做了什么：</span>${esc(s.did)}</p><p><span class="k">看到什么：</span>${esc(s.saw)}</p>
 <p><span class="k">有没有问题：</span>${s.ok ? '<span class="ok">没有</span>' : '<span class="no">有，见上一行</span>'}</p></div></div>`;
 }
