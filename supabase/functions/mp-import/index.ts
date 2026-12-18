@@ -9,7 +9,7 @@
 // 菜谱里已经有同名的菜：不动原来的，返回 same: true，让家里人自己决定要不要换成这条的做法。
 // 调试：带 debug: true 会把抓到的原始信息一起返回（不含 key），而且不写进同步库。
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { writeGate } from "../_shared/write-switch.js";
+import { writeGate, pushServer } from "../_shared/write-switch.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -331,7 +331,7 @@ Deno.serve(async (req) => {
         const items: unknown[] = [{ id: "dish:" + out.name, data: dish, by: who }];
         if (photoPath) items.push({ id: "photo:" + out.name, data: { path: photoPath, from: "xhs", t: now }, by: who });
         items.push({ id: "log:" + now + "-xhs" + Math.random().toString(36).slice(2, 6), data: { t: now, who, text: "菜谱里加了新菜：" + out.name + "（小红书）" }, by: who });
-        const r = await sb.rpc("mp_push", { h, items });
+        const r = await pushServer(sb, h, items); // 服务端写新图，不看 base（mp_push_server）
         if (r.error) errs.push("save: " + r.error.message); else saved = true;
       }
     } catch (e) { errs.push("save: " + (e as Error).message.slice(0, 120)); }

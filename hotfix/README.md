@@ -57,20 +57,25 @@ console.log(JSON.stringify({ ev: "mp-req", fn: "mp-import", task: "import", cap:
 
 ### 照片记录保护（PHOTOS-PRIVATE.md 第 0 步）
 
-**规则**（小管家 #141964、#141986、#141995）：服务器给 `photo:*` 的内容打内容版本 `_ver`，跟拉取用的 `updated_at` 分开。库里 `path` 有值（空串、null 不算）时，`path` 没值的写入要看它带的 `base`。
-- 没带 `base`（旧页面），或者 `base` 跟当前 `_ver` 不一样（离线排队的过期写入），一律不覆盖，只刷新 `updated_at`。
-- `base` 正好等于当前 `_ver` 的主动换图、`path` 有值的写入、删除，照常写。
+**规则**（小管家 #141964、#141986、#141995、#142020）：服务器给 `photo:*` 的内容打内容版本 `_ver`，跟拉取用的 `updated_at` 分开。库里 `path` 有值（空串、null 不算）时：
+- 库里有 `_ver`：不管带不带 `path`，都要 `base` 正好等于当前 `_ver` 才写。没带 `base`（旧页面）、对不上（离线排队的过期 src 或过期 path），一律不覆盖，只刷新 `updated_at`。
+- 库里还没 `_ver`（补字段前的老记录）：`path` 非空的照常写，`path` 为空的不覆盖。
+- 删除照常。
+- 服务端（`mp-ai` 画图、`mp-import` 导入）写新图走 `mp_push_server`：只给 `service_role`，不看 `base`，客户端调不到。正式库还没这个函数时，退回 `mp_push`（`_shared/write-switch.js` 的 `pushServer`）。
 
 **前端热修要带上的**：
 - `js/store.js` 整份从 batch2 拿：推送时带 `base`，拉取时记 `sat`，支持换成测试副本推送；
 - `js/app.js`：`needsPhoto`、`nextAiPhoto` 里的 `photojob`，和 `boot()` 里 `?pushrpc=` 那三行。
 
 **先在测试副本上测，不动正式 `mp_push`**（小管家 #141984）：
-1. 执行 `supabase/migrations/20261218_photo_record_guard_test.sql`：新建 `mp_push_guard_test`，只认测试家庭（`mp_secrets` 的 `shoptest-household`），规则跟正式版一模一样。正式 `mp_push` 不变。
+1. 执行 `supabase/migrations/20261218_photo_record_guard_test.sql`：
+   - 新建 `mp_push_guard_test`，和它专用的 `mp_photo_keep_test`、`mp_with_ver_test`（带 `_test`，不碰正式版的同名函数）；
+   - 只认测试家庭：`mp_secrets` 的 `shoptest-household` 没有或为空，一律拒；
+   - 规则跟正式版一模一样，正式 `mp_push` 不变。
 2. 预览打开时加 `?h=<测试家庭>&pushrpc=guardtest`，这部手机就改用测试副本推送；`?pushrpc=off` 换回来。
 3. 测三件：
    - 旧页面写的 pending 盖不掉 path（用不带 base 的推送模拟）；
-   - 离线排队的过期 src（base 早于库里版本）重连后盖不回新 path，刷新后还是新图；
+   - 离线排队的过期 src 或过期 path（base 跟库里当前 `_ver` 不相等）重连后盖不回新图，刷新后还是新图；
    - 看着当前图手动换照片照常成功。
    - **真实离线队列**（Codex #142002 ②、小管家 #142004）：
      1. 手机 A 断网，改一张照片（进排队）；
@@ -80,9 +85,17 @@ console.log(JSON.stringify({ ev: "mp-req", fn: "mp-import", task: "import", cap:
 
      按代码看：排队那条的 `base` 在编辑时就定了，`pull` 会跳过还在排队的条目，`sync` 先推后拉，所以能保住编辑时的 `base`。smoke 用「页面里只挡 mp_push」模拟过一次，真机离线和关 App 重开要在这里实测。
    - **精度**：拉取后马上手动换照片要能写。`_ver` 是服务器写进 data 的字符串（微秒），手机原样带回去比较，不经过时间换算。
-4. 测完：`drop function public.mp_push_guard_test(text, jsonb);`
+4. 测完：三个函数一起删（命令在测试 SQL 末尾）。
 
 测过了，再由 Vicky 点头执行正式的 `supabase/migrations/20261218_photo_record_guard.sql`。
+
+### 补 _ver（改正式库存量数据，单独问 Vicky）
+
+- **改哪些**：正式库里没删、`path` 是非空字符串、还没有 `_ver` 的 `photo:*`。
+- **怎么改**：只在 data 里加一个 `_ver`，同时把 `updated_at` 推到现在，这样只做增量拉取的老手机也能拿到 `_ver`。不改别的字段，不删东西。语句在正式 migration 末尾（注释状态）。
+- **不执行的后果**：这些老照片记录没有 `_ver`，新页面带不出 `base`，手动换照片（带 src）会一直被挡。带 path 的新图（mp-ai、mp-import 走服务端）不受影响。
+- **什么时候执行**：同步保护执行之后、写入开关打开之前。
+- **验收**（Codex #142006）：留一台补字段前就同步过的手机，补完只做增量拉取，要能拿到 `_ver`，第一次手动换照片成功。
 
 ### 前端还要手工加两处提示（可选，补丁里没有）
 

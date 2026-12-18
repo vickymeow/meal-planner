@@ -48,7 +48,9 @@ async function fakeSupabase(route) {
       // 跟 SQL 一样：path 有值（看值不看键）的旧记录，没 path 的写入只有 base 正好等于库里的内容版本 _ver 才写；
       // 没 base、base 对不上都不覆盖，只刷新拉取时间（at），_ver 不变
       const val = (v) => v !== undefined && v !== null && String(v) !== "";
-      const keep = x.id.startsWith("photo:") && old && !old.deleted && old.data && val(old.data.path) && !x.deleted && !val(nd.path) && (!val(x.base) || x.base !== old.data._ver);
+      // 库里有 _ver：带不带 path 都要 base 相等（过期 path 也挡）；没 _ver 的老记录只挡 path 为空的写入
+      const keep = x.id.startsWith("photo:") && old && !old.deleted && old.data && val(old.data.path) && !x.deleted &&
+        (val(old.data._ver) ? (!val(x.base) || x.base !== old.data._ver) : !val(nd.path));
       if (x.base !== undefined) pushBases.push(x.base);
       if (keep) { photoGuardHits++; db.set(x.id, Object.assign({}, old, { at: tick() })); continue; }
       const at = tick();
@@ -465,6 +467,8 @@ check("照着做：早饭备注妈妈看得到", /豆浆不要太甜/.test(tmrMo
 check("照着做：点了两样早饭，两样都列出来、写谁要吃", /豆浆/.test(tmrMorning) && /烧卖/.test(tmrMorning) && /小陈要吃/.test(tmrMorning), tmrMorning.replace(/\n/g, " ").slice(0, 120));
 await M.locator("#cook-strip .day-chip").nth(0).click(); await M.waitForTimeout(150);
 check("照着做能看一整周（7 天），默认今天", (await M.locator("#cook-strip .day-chip").count()) === 7 && /今天/.test(await M.locator("#cook-strip .day-chip.on").innerText()));
+// 等大块画好、写着「今天」再量（之前偶发失败疑似是量早了）
+await M.waitForFunction(() => { const b = document.querySelector("#cook-strip .day-big"); return b && /今天/.test(b.innerText) && b.getBoundingClientRect().width > 0; }, null, { timeout: 3000 }).catch(() => {});
 const bigBox = await M.locator("#cook-strip .day-big").boundingBox(), smallBox = await M.locator("#cook-strip .day-chip").first().boundingBox();
 check("照着做：正在看的那天是大块，其他天小块", bigBox && smallBox && bigBox.width > smallBox.width * 2 && /今天/.test(await M.locator("#cook-strip .day-big").innerText()));
 check("日子不用横着滑也全看得到", await M.evaluate(() => { const g = document.querySelector("#cook-strip .day-grid"); return g.scrollWidth <= g.clientWidth + 1; }));
@@ -1336,6 +1340,13 @@ await syncBoth(M); await M.waitForTimeout(100);
 await rawPush(C, [{ id: "photo:照片保护测试", data: { src: "https://旧公开地址/old.jpg", t: Date.now() }, by: "chen", base: staleBase }]);
 await syncBoth(C, M); await syncBoth(C, M);
 check("照片保护：旧页离线排队的过期 src，重连后盖不回新 path", db.get("photo:照片保护测试").data.path === "f0123456789abcdef01234567/guard3.jpg" && !db.get("photo:照片保护测试").data.src, JSON.stringify(db.get("photo:照片保护测试").data));
+// #142020 ①：过期的 path（离线排队的旧图）也盖不回新图
+await rawPush(C, [{ id: "photo:照片保护测试", data: { path: "f0123456789abcdef01234567/stale-old.jpg", ai: true, t: Date.now() }, by: "chen", base: staleBase }]);
+await syncBoth(C, M);
+check("照片保护：过期 path（base 对不上）也盖不回新图", db.get("photo:照片保护测试").data.path === "f0123456789abcdef01234567/guard3.jpg", JSON.stringify(db.get("photo:照片保护测试").data));
+await rawPush(C, [{ id: "photo:照片保护测试", data: { path: "f0123456789abcdef01234567/nobase.jpg", ai: true, t: Date.now() }, by: "chen" }]);
+await syncBoth(C, M);
+check("照片保护：库里有 _ver 时，没带 base 的 path 写入也不覆盖（客户端走不了服务端那条路）", db.get("photo:照片保护测试").data.path === "f0123456789abcdef01234567/guard3.jpg");
 check("照片保护：重连的那部手机拉回新 path", await C.evaluate(() => (MPStore.get("photo:照片保护测试") || {}).path === "f0123456789abcdef01234567/guard3.jpg"));
 await C.evaluate(() => MPStore.put("photo:照片保护测试", { src: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", t: Date.now() })); // 看着当前图手动换照片
 await syncBoth(C, M);

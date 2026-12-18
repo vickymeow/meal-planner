@@ -14,7 +14,7 @@
 // 可选设置：QWEN_BASE_URL / DASHSCOPE_BASE_URL（地址）、QWEN_MODEL / QWEN_CHAT_MODEL（对话模型）、QWEN_ASR_MODEL（语音模型）
 // 只接受带正确家庭密钥（h）的请求。
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { writeGate } from "../_shared/write-switch.js";
+import { writeGate, pushServer } from "../_shared/write-switch.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -412,7 +412,7 @@ Deno.serve(async (req) => {
       const path = `${await famDir(h)}/${crypto.randomUUID()}.${type.includes("jpeg") ? "jpg" : type.includes("webp") ? "webp" : "png"}`;
       const up = await sb.storage.from("mp-photos").upload(path, bytes, { contentType: type, upsert: true });
       if (up.error) throw new HttpErr(502, "upload " + up.error.message);
-      await sb.rpc("mp_push", { h, items: [{ id: "photo:" + name, data: { path, ai: true, t: Date.now() }, by: "ai" }] });
+      await pushServer(sb, h, [{ id: "photo:" + name, data: { path, ai: true, t: Date.now() }, by: "ai" }]);
       return json({ path, looks, bytes: bytes.length });
     } catch (e) {
       console.error("photo error", (e as Error).message);
