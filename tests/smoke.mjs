@@ -1291,6 +1291,7 @@ check("没连上家里：Costco 写「只存在这部手机」", /只存在这�
 check("返工⑥：没连上和清单是空的分开说", /没连上家里/.test(await loc.locator("#costco-note").innerText()) && /清单是空的/.test(await loc.locator("#costco-list").innerText()));
 await loc.context().close();
 // 返工⑥：共享购物清单——按店折叠、保留「未指定」、换店是改同一条不重复加
+check("走查截图 5、11：「共享购物清单」标题没有浅蓝底条，跟首页一样纸色", await M.evaluate(() => { const t = document.querySelector("#costco-sec > .sec-title"); if (!t) return false; const b = getComputedStyle(t).backgroundColor; return b === "rgba(0, 0, 0, 0)" || b === "transparent"; }));
 check("返工⑥：买菜页标题「共享购物清单」", /共享购物清单/.test(await M.locator("#view-buy .day-head").innerText()));
 await M.locator("#shop-store-row button", { hasText: "Safeway" }).click();
 await M.fill("#costco-name", "鸡蛋"); await M.click("#costco-add-btn"); await M.waitForTimeout(150);
@@ -1602,7 +1603,7 @@ const openFish = async (p) => {
 };
 await openFish(C);
 check("原片 / 成片：有照片时「更多」里有「看原片」", await C.locator(".sheet .rec-view", { hasText: "看原片" }).isVisible());
-check("原片 / 成片：默认是成片（照片外沿淡出）", await C.evaluate(() => { const i = document.querySelector(".sheet .ing-head img.dish-photo"); return !!i && !i.classList.contains("is-raw"); }));
+check("原片 / 成片：默认是成片（做法页照片外沿淡出）", await C.evaluate(() => { const i = document.querySelector(".sheet .ing-head img.dish-photo"); if (!i || i.classList.contains("is-raw")) return false; const s = getComputedStyle(i); return /gradient/.test(s.maskImage || s.webkitMaskImage || ""); }));
 await C.locator(".sheet .rec-view").click(); await C.waitForTimeout(200);
 check("原片 / 成片：点「看原片」后整张原样放，不淡边", await C.evaluate(() => { const i = document.querySelector(".sheet .ing-head img.dish-photo"); if (!i || !i.classList.contains("is-raw")) return false; const s = getComputedStyle(i); return !/gradient/.test(s.maskImage || s.webkitMaskImage || ""); }));
 check("原片 / 成片：按钮换成「看成片」", await C.locator(".sheet .rec-view", { hasText: "看成片" }).isVisible());
@@ -1611,6 +1612,16 @@ await syncBoth(C, M);
 await C.reload(); await C.waitForTimeout(600);
 check("原片 / 成片：刷新后还是原片，原图还在", await C.evaluate(() => { const v = MPStore.get("photoview:红烧带鱼"), p = MPStore.get("photo:红烧带鱼") || {}; return v && v.view === "raw" && p.path === "f0123456789abcdef01234567/raw-fish.jpg"; }));
 check("原片 / 成片：另一部手机同步后也看原片", await M.evaluate(() => (MPStore.get("photoview:红烧带鱼") || {}).view === "raw"));
+// 走查截图 8、15、17：看原片不改首页、回望的版式（不变成方方正正的大图）
+{
+  const d0 = await C.evaluate(() => { const t = new Date(); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); });
+  const oldDn = await C.evaluate((d) => { const o = MPStore.get("dinner:" + d); MPStore.put("dinner:" + d, { dishes: ["红烧带鱼", "番茄炒蛋"] }); return o; }, d0);
+  await C.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+  await C.click("#nav-today"); await C.waitForTimeout(200);
+  await C.locator("#home-root .hm-days button").nth(0).click(); await C.waitForTimeout(400);
+  check("原片 / 成片：看原片时首页盘子照旧淡边，不变成方框大图", await C.evaluate(() => { const i = document.querySelector('#home-root .hm-plate img.dish-photo[data-dish="红烧带鱼"]'); if (!i) return false; const s = getComputedStyle(i); return /gradient/.test(s.maskImage || s.webkitMaskImage || ""); }));
+  await C.evaluate(([d, o]) => { if (o) MPStore.put("dinner:" + d, o); else MPStore.del("dinner:" + d); }, [d0, oldDn]); await C.waitForTimeout(150);
+}
 // 有抠好的图（cutPath）：成片用它，原片用原图
 await C.evaluate(() => MPStore.put("photo:红烧带鱼", Object.assign({}, MPStore.get("photo:红烧带鱼"), { cutPath: "f0123456789abcdef01234567/cut-fish.png" })));
 await openFish(C);

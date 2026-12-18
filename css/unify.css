@@ -221,9 +221,19 @@
 .sheet .sheet-cta { background: var(--u-ac) !important; color: #fffaf0 !important; border: 0 !important; box-shadow: none !important; border-radius: 24px !important; }
 .sheet .mini-btn { background: var(--u-paper) !important; border: 1px solid var(--u-line) !important; box-shadow: none !important; color: var(--u-ac) !important; border-radius: 18px !important; }
 
-/* 原片 / 成片（Vicky #140711 第 11 条）：看原片时整张照片原样放，不淡边、不裁圆，四角小圆角 */
-img.dish-photo.is-raw, .hm-fade .hm-fi img.is-raw {
+/* 原片 / 成片（Vicky #140711 第 11 条）：只在做法页上切。首页、回望的版式不跟着变（不要方方正正贴大图），
+   那里没抠的图照旧淡边，有抠好的图用抠好的。
+   做法页：成片 = 照片外沿淡出（有抠好的图就是抠好的）；原片 = 整张原样放 */
+.sheet .ing-head img.dish-photo:not(.is-raw) {
+  -webkit-mask-image: radial-gradient(closest-side, #000 72%, transparent) !important;
+  mask-image: radial-gradient(closest-side, #000 72%, transparent) !important;
+  object-fit: contain !important; box-shadow: none !important; background: none !important;
+}
+.sheet .ing-head img.dish-photo.is-raw {
   -webkit-mask-image: none !important; mask-image: none !important;
   border-radius: 6px !important; object-fit: contain !important; filter: none !important;
 }
+/* 买菜页「共享购物清单」：去掉旧的浅蓝标题条和彩色顶边，跟首页一样纸色、细线（走查截图 5、11） */
+#view-buy .sec.card-sec { background: none !important; border: 0 !important; border-top: 1px solid var(--u-line) !important; box-shadow: none !important; border-radius: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }
+#view-buy .sec.card-sec > .sec-title { background: none !important; margin: 0 0 10px !important; padding: 14px 0 6px !important; border-radius: 0 !important; border-bottom: 0 !important; }
 .sheet .rec-view[aria-pressed="true"] { background: var(--u-ac) !important; color: #fffaf0 !important; border-color: var(--u-ac) !important; }

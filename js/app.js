@@ -435,6 +435,7 @@
   // 原片 / 成片（Vicky #140711 第 11 条）：看哪一版存在 photoview:<菜>，跟照片记录分开（照片记录有同步保护，切换不去碰它）。
   // 原片永远留着（photo 里的 path / src 不会被成片覆盖），切回原片、刷新、换手机都找得回。
   // 成片：有抠好的图（photo.cutPath）就用它；没有就是原片加外沿淡出（兜底，不叫「抠好了」）。
+  // 淡边 / 原样只在做法页上切（css/unify.css）；首页、回望的版式不跟着变，只换用哪张图。
   function photoView(name) { var v = S.get("photoview:" + name); return v && v.view === "raw" ? "raw" : "made"; }
   function photoSrc(name) {
     if (ui.samplePlates && SAMPLE_PLATES[name]) return SAMPLE_PLATES[name];
@@ -1871,7 +1872,7 @@
     h += '<div class="hm-p">' + noteInboxHTML();
     // 返工⑩「趁热」：今晚的菜都做好了、有照片，最上面整张照片渐隐进纸里；竖排标题垫纯纸色，压在照片上也看得清
     var hot = id === todayIso() && dn.length && dn.every(function (n) { return dinnerDone(id, n); }) ? dn.filter(function (n) { return photoSrc(n); })[0] : null;
-    if (hot) h += '<div class="hm-fade"><button type="button" class="hm-fi" data-act="recipe" data-name="' + attr(hot) + '" aria-label="' + attr(hot) + '"><img' + (photoView(hot) === "raw" ? ' class="is-raw"' : "") + ' src="' + esc(photoSrc(hot)) + '" alt=""></button><h1 class="hm-vt" aria-label="' + attr(homeDayWord(id) + title) + '"><span>' + esc(homeDayWord(id)) + "</span><span>" + esc(title) + "</span></h1></div>";
+    if (hot) h += '<div class="hm-fade"><button type="button" class="hm-fi" data-act="recipe" data-name="' + attr(hot) + '" aria-label="' + attr(hot) + '"><img src="' + esc(photoSrc(hot)) + '" alt=""></button><h1 class="hm-vt" aria-label="' + attr(homeDayWord(id) + title) + '"><span>' + esc(homeDayWord(id)) + "</span><span>" + esc(title) + "</span></h1></div>";
     else h += '<div class="hm-tb n' + Math.min(dn.length, 4) + (dn.length ? "" : " empty") + '"><h1 class="hm-vt" aria-label="' + attr(homeDayWord(id) + title) + '"><span>' + esc(homeDayWord(id)) + "</span><span>" + esc(title) + "</span></h1>" +
       // 盘子包在 .hm-tbi 里：短屏整块按比例缩小（标题不缩），菜名和「做好了」留在首屏（Codex #140808 ①）
       '<div class="hm-tbi">' + (dn.length ? dn.slice(0, 4).map(function (n, k) { return '<button type="button" class="hm-plate p' + k + '" data-act="recipe" data-name="' + attr(n) + '" aria-label="' + attr(n) + '">' + dishMedia(n, "hm-pl") + "</button>"; }).join("") : EMPTY_PLATE) + "</div>" +
