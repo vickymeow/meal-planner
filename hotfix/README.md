@@ -3,10 +3,11 @@
 `privacy-hotfix.patch` 只含照片和录音改私有需要的改动，基于 `origin/main`，不带第二批别的东西：
 
 - `supabase/functions/mp-ai/index.ts`：
-  - photodir 家庭目录；
-  - `sign` 换临时链接；
-  - 新菜照存新路径、记录只存 `path`；
-  - 朗读缓存走新路径、回临时链接。
+  - photodir 家庭目录：`famDir()`，读写 `mp_secrets` 里的 `photodir:<密钥>`，在补丁第一段（`@@ -236`）；
+  - `sign` 换临时链接（`@@ -346`）；
+  - 新菜照存新路径、记录只存 `path`（`@@ -372`）；
+  - **录音（mp-tts）**：朗读缓存走新路径 `<家庭目录>/<内容哈希>.wav`、回临时链接、不再写旧路径（`@@ -390`、`@@ -400` 两段）。
+  - `mp-tts` 不是单独的函数，是 `mp-ai` 里的 `task "tts"`，存储桶叫 `mp-tts`。所以录音的改动都在 `mp-ai` 这份 diff 里，没有别的文件。
 - `supabase/functions/mp-import/index.ts`：小红书封面存新路径，记录存 `path`。
 - `js/app.js`：四段改动。
   1. 加 `signedSrc` / `flushSign`；
