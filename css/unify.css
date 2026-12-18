@@ -59,8 +59,9 @@
 #view-album img.al-sm:not(.cut) { width: 72px !important; max-height: 64px; }
 /* Codex #141118：没抠过的图先整张缩进页框、再淡外缘，给标题单独留位（不出血、不被页边或标题挡） */
 /* 趁热：照片放在标题右边那块，整张显示 */
-.hm-fade .hm-fi:has(img:not(.cut)) { left: 40%; right: 8px; top: 8px; bottom: 8px; }
-.hm-fade .hm-fi img:not(.cut) { object-fit: contain !important;
+.hm-fade .hm-fi:has(img:not(.cut)) { left: 40%; right: 8px; top: 8px; bottom: 8px; display: flex; align-items: center; justify-content: center; }
+/* 图片按自己的大小放（不撑满框），淡出就沿着图片自己的边，不会在框边留直线（Codex #141123） */
+.hm-fade .hm-fi img:not(.cut) { width: auto !important; height: auto !important; max-width: 100%; max-height: 100%; object-fit: contain !important;
   -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent 100%) !important; mask-image: radial-gradient(closest-side, #000 62%, transparent 100%) !important; }
 /* 回望封面：照片收进右下角，不伸出页边 */
 .cv .cv-pl:has(img.al-pl:not(.cut)) { right: 14px !important; bottom: 40px !important; width: min(62%, 300px) !important; }

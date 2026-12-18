@@ -169,6 +169,7 @@ await M.waitForTimeout(250);
 check("返工⑩：趁热时最上面是整张成品照片，标题是「趁热」", await M.locator("#home-root .hm-fade img").isVisible() && /趁热/.test(await M.locator("#home-root .hm-fade .hm-vt").innerText()));
 check("返工⑩：照片渐隐（有遮罩），标题垫纯色看得清", await M.evaluate(() => { const i = getComputedStyle(document.querySelector("#home-root .hm-fade img")), v = getComputedStyle(document.querySelector("#home-root .hm-fade .hm-vt")); return /gradient/.test(i.maskImage || i.webkitMaskImage) && v.backgroundColor !== "rgba(0, 0, 0, 0)"; }));
 check("返工⑩：没抠过的成品照放在标题右边，标题底板不挡照片（Codex #141118）", await M.evaluate(() => { const v = document.querySelector("#home-root .hm-fade .hm-vt").getBoundingClientRect(), b = document.querySelector("#home-root .hm-fade .hm-fi").getBoundingClientRect(); return b.left >= v.right - 2; }));
+check("返工⑩：没抠过的成品照按自己大小放，淡出沿着图片边（不撑满框，不留直边）", await M.evaluate(() => { const i = document.querySelector("#home-root .hm-fade .hm-fi img"), b = i.parentElement.getBoundingClientRect(), a = i.getBoundingClientRect(); return Math.abs(a.width - b.width) > 2 || Math.abs(a.height - b.height) > 2 || (i.naturalWidth / i.naturalHeight).toFixed(2) === (a.width / a.height).toFixed(2); }));
 await M.screenshot({ path: `${SHOTS}/25-hot.png` });
 await M.evaluate(({ d, old }) => { if (old) MPStore.put("dinner:" + d, old); else MPStore.del("dinner:" + d); MPStore.del("done:" + d + ":dn:红烧肉"); }, hotSaved);
 await M.evaluate(({ d }) => MPStore.put("dinner:" + d, { dishes: ["红烧肉", "番茄炒蛋"] }), hotSaved); await M.waitForTimeout(200);
