@@ -352,9 +352,11 @@
     var p = S.get("photo:" + name);
     if (p && (p.src || p.path)) return false;
     if ((window.MP_PHOTOS || {})[name]) return false;
-    // 正在生成（别的手机也算）或刚失败过：先不重复要
-    if (p && p.pending && Date.now() - (p.t || 0) < 3 * 60 * 1000) return false;
-    if (p && p.failed && Date.now() - (p.t || 0) < 24 * 3600 * 1000) return false;
+    // 正在生成（别的手机也算）或刚失败过：先不重复要。
+    // 这些状态记在单独的 photojob:<菜>（小管家 #141964），不跟照片记录混；老版本写在 photo:<菜> 里的也照认
+    var j = S.get("photojob:" + name) || p;
+    if (j && j.pending && Date.now() - (j.t || 0) < 3 * 60 * 1000) return false;
+    if (j && j.failed && Date.now() - (j.t || 0) < 24 * 3600 * 1000) return false;
     return true;
   }
   function queueAiPhotos() {
@@ -373,9 +375,9 @@
     function release() { photoBusy = false; setTimeout(nextAiPhoto, 1500); }
     S.syncNow().then(function () {
       if (!needsPhoto(name)) return release();
-      S.put("photo:" + name, { pending: true, t: Date.now(), dev: me });
+      S.put("photojob:" + name, { pending: true, t: Date.now(), dev: me });
       return new Promise(function (res) { setTimeout(res, 2500); }).then(S.syncNow).then(function () {
-        var p = S.get("photo:" + name);
+        var p = S.get("photojob:" + name);
         if (!p || p.dev !== me) return release();
         var d = dish(name);
         return ai("photo", { name: name, hint: d && d.ings ? d.ings.slice(0, 5).map(function (x) { return x.split(/\s+/)[0]; }).join("、") : "" })

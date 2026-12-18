@@ -220,6 +220,8 @@ Deno.serve(async (req) => {
   const { data: home } = await sb.from("mp_households").select("id").eq("id", h).maybeSingle();
   if (!home) return json({ error: "unknown household" }, 403);
   // 旧页面（没带 cap: "path"）认不得只有 path 的照片记录：不导入、不写记录，让它刷新（小管家 #141898）
+  // 脱敏计数（小管家 #141941、#141949）：只记类别、带没带 cap、时间；不记家庭密钥和链接
+  console.log(JSON.stringify({ ev: "mp-req", fn: "mp-import", task: "import", cap: body.cap === "path", t: new Date().toISOString() }));
   if (body.cap !== "path") return json({ error: "refresh", message: "请刷新页面" }, 426); // 不留 debug 口子（小管家 #141935）
   // 写入开关（小管家 #141939）：照片开关没打开，导入整个暂停（导入会存封面、写菜和照片记录）
   {

@@ -39,6 +39,26 @@ git apply --3way --whitespace=nowarn --exclude='supabase/*' /tmp/p.patch
 node tests/smoke.mjs
 ```
 
+### 兼容阶段要给现在线上的函数加的计数（PHOTOS-PRIVATE.md 第 1 步，不改写入行为）
+
+`main` 上的 `mp-ai`：在 `if (!KEYS.length) return json({ error: "no_key" }, 503);` 前面加一行：
+
+```ts
+console.log(JSON.stringify({ ev: "mp-req", fn: "mp-ai", task: String(body.task || "").slice(0, 20), cap: body.cap === "path", t: new Date().toISOString() }));
+```
+
+`main` 上的 `mp-import`：在查完家庭（`if (!home) …`）后面加一行：
+
+```ts
+console.log(JSON.stringify({ ev: "mp-req", fn: "mp-import", task: "import", cap: body.cap === "path", t: new Date().toISOString() }));
+```
+
+这行不记家庭密钥、不记内容。在 Supabase 函数日志里搜 `"ev":"mp-req"` 看。
+
+### 照片记录保护（PHOTOS-PRIVATE.md 第 0 步）
+
+`supabase/migrations/20261218_photo_record_guard.sql` 改的是同步函数 `mp_push`，执行前要 Vicky 点头。前端热修也要带「状态写 `photojob:*`」那两处，照 batch2 `js/app.js` 的 `needsPhoto`、`nextAiPhoto` 里搜 `photojob`。
+
 ### 前端还要手工加两处提示（可选，补丁里没有）
 
 `js/app.js` 里收到 `refresh`、`paused` 两种报错时的提示文字：在 `linkErrText()` 和 `aiDrawPhoto()` 的 toast 里，照 batch2 搜「请刷新页面再试」「暂停中」。

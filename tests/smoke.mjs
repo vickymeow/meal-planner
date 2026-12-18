@@ -32,6 +32,7 @@ const feedback = [];
 const pushSubs = [], notifyCalls = [];
 let clock = Date.parse("2026-01-01T00:00:00Z");
 const tick = () => new Date((clock += 1)).toISOString();
+let photoGuardHits = 0;
 async function fakeSupabase(route) {
   const url = route.request().url();
   const body = JSON.parse(route.request().postData() || "{}");
@@ -39,7 +40,14 @@ async function fakeSupabase(route) {
   if (url.endsWith("/rpc/mp_push_sub")) { pushSubs.push(body); return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true }) }); }
   if (url.endsWith("/rpc/mp_feedback_add")) { feedback.push(body); return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true }) }); }
   if (url.endsWith("/rpc/mp_push")) {
-    for (const x of body.items) db.set(x.id, { id: x.id, data: x.data, deleted: !!x.deleted, by: x.by, at: tick() });
+    // 照片记录保护（跟 supabase/migrations/20261218_photo_record_guard.sql 同一条规则）：
+    // 库里有 path 的 photo:*，不让没 path、没 src、没删的写入（旧页面的 pending）盖掉；照样刷新时间，让它拉回有效记录
+    for (const x of body.items) {
+      const old = db.get(x.id), nd = x.data || {};
+      const keep = x.id.startsWith("photo:") && old && !old.deleted && old.data && old.data.path && !x.deleted && !nd.path && !nd.src;
+      if (keep) { photoGuardHits++; db.set(x.id, Object.assign({}, old, { at: tick() })); continue; }
+      db.set(x.id, { id: x.id, data: x.data, deleted: !!x.deleted, by: x.by, at: tick() });
+    }
     return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, now: tick() }) });
   }
   const since = body.since;
@@ -1278,6 +1286,19 @@ check("书签：已读回头看，按钮写「返回菜品」", (await M.locator
 await M.locator(".sheet .sheet-close", { hasText: "返回菜品" }).click(); await M.waitForTimeout(100);
 await M.evaluate(({ d, old }) => { if (old) MPStore.put("dinner:" + d, old); else MPStore.del("dinner:" + d); }, bmDay);
 check("新页面生成照片、导入都带 cap: path，一次都没被拦（只有测试里那次旧页面请求被拦）", aiCalls.photo.length > 0 && aiCalls.oldPhoto === 1 && (aiCalls.importCap || []).filter((c) => c !== "path").length === 1, JSON.stringify({ photo: aiCalls.photo.length, old: aiCalls.oldPhoto, imp: aiCalls.importCap }));
+// —— 照片记录保护（小管家 #141964）：旧页面写的 pending 盖不掉已有 path；新页面换图照样成功；状态记在 photojob:* ——
+await M.evaluate(() => MPStore.put("photo:照片保护测试", { path: "f0123456789abcdef01234567/guard.jpg", ai: true, t: Date.now() }));
+await syncBoth(M, C);
+const g0 = photoGuardHits;
+await C.evaluate(() => MPStore.put("photo:照片保护测试", { pending: true, t: Date.now(), dev: "旧页面" })); // 模拟旧页面的写法
+await syncBoth(C, M); await syncBoth(C, M);
+check("照片保护：旧页面写的 pending 盖不掉库里已有的 path", db.get("photo:照片保护测试").data.path === "f0123456789abcdef01234567/guard.jpg" && photoGuardHits > g0);
+check("照片保护：被拒的手机拉回库里的有效记录", await C.evaluate(() => (MPStore.get("photo:照片保护测试") || {}).path === "f0123456789abcdef01234567/guard.jpg"), JSON.stringify(await C.evaluate(() => MPStore.get("photo:照片保护测试"))));
+await M.evaluate(() => MPStore.put("photo:照片保护测试", { path: "f0123456789abcdef01234567/guard2.jpg", ai: true, t: Date.now() }));
+await syncBoth(M, C);
+check("照片保护：新页面换图（带 path）照样成功", db.get("photo:照片保护测试").data.path === "f0123456789abcdef01234567/guard2.jpg");
+check("照片保护：新版把「正在画」记在 photojob:*，不写进 photo:*", ![...db.values()].some((x) => x.id.startsWith("photo:") && x.data && x.data.pending && x.data.dev !== "旧页面"));
+await M.evaluate(() => MPStore.del("photo:照片保护测试"));
 // —— 写入开关（小管家 #141939）：测的是正式函数用的同一份 supabase/functions/_shared/write-switch.js ——
 const { writeGate } = await import(new URL("../supabase/functions/_shared/write-switch.js", import.meta.url).href);
 const fakeSecrets = (rows) => async (k) => (k in rows ? rows[k] : null);

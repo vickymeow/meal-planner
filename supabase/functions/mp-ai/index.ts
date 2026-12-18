@@ -345,6 +345,8 @@ Deno.serve(async (req) => {
   const { data: home } = await sb.from("mp_households").select("id").eq("id", h).maybeSingle();
   if (!home) return json({ error: "unknown household" }, 403);
 
+  // 脱敏计数（小管家 #141941、#141949）：只记哪一类请求、带没带 cap、时间；不记家庭密钥、不记内容。看「还有没有旧页面」用
+  console.log(JSON.stringify({ ev: "mp-req", fn: "mp-ai", task: String(body.task || "").slice(0, 20), cap: body.cap === "path", t: new Date().toISOString() }));
   if (!KEYS.length) return json({ error: "no_key" }, 503);
 
   // 诊断：试一句话，报告哪把 key、哪个地址、哪个模型能用（不返回 key 本身）
@@ -415,7 +417,8 @@ Deno.serve(async (req) => {
     } catch (e) {
       console.error("photo error", (e as Error).message);
       // 家里人点「AI 画一张 / 再换一张」的：失败了原来的照片留着；自动配图的才记「失败」（24 小时内不再自动试）
-      if (!body.manual) await sb.rpc("mp_push", { h, items: [{ id: "photo:" + name, data: { failed: true, t: Date.now() }, by: "ai" }] });
+      // 失败状态记在单独的 photojob:<菜>（小管家 #141964），不碰 photo:<菜>，免得把有效照片记录盖掉
+      if (!body.manual) await sb.rpc("mp_push", { h, items: [{ id: "photojob:" + name, data: { failed: true, t: Date.now() }, by: "ai" }] });
       return json({ error: "photo_failed", detail: (e as Error).message.slice(0, 200) }, 502);
     }
   }
