@@ -161,6 +161,16 @@ check("返工：首页没有「按平时四人」「还没人改」「点自己�
 check("返工：没定菜，「今天还没定菜」和「选晚饭」在首屏", /今天还没定菜/.test(await M.locator("#home-root .hm-nodn").innerText()) && await M.evaluate(() => { const b = document.querySelector('#home-root .hm-nodn [data-act="add"]').getBoundingClientRect(); return b.bottom <= innerHeight - 90; }));
 check("返工：「谁来吃」标题后写总人数，人数只说一次", /谁来吃\s*四人/.test(await M.locator("#home-root .hm-din .hm-hd").innerText()) && !/四人/.test(await M.locator("#home-root .hm-su").innerText()));
 check("返工：妈妈首页早点写「选我的早餐」", /选我的早餐/.test(await M.locator("#home-root .hm-bf").innerText()) && !/改我自己的早饭/.test(hmAll));
+// 返工⑩「趁热」：今晚的菜都做好了、有照片 → 整张照片渐隐，竖排标题垫纯纸色；⑧兜底：没抠过的照片不裁圆
+const hotSaved = await M.evaluate(() => { const t = new Date(), d = t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); const old = MPStore.get("dinner:" + d); MPStore.put("dinner:" + d, { dishes: ["红烧肉"] }); MPStore.put("done:" + d + ":dn:红烧肉", { t: Date.now() }); return { d, old }; });
+await M.waitForTimeout(250);
+check("返工⑩：趁热时最上面是整张成品照片，标题是「趁热」", await M.locator("#home-root .hm-fade img").isVisible() && /趁热/.test(await M.locator("#home-root .hm-fade .hm-vt").innerText()));
+check("返工⑩：照片渐隐（有遮罩），标题垫纯色看得清", await M.evaluate(() => { const i = getComputedStyle(document.querySelector("#home-root .hm-fade img")), v = getComputedStyle(document.querySelector("#home-root .hm-fade .hm-vt")); return /gradient/.test(i.maskImage || i.webkitMaskImage) && v.backgroundColor !== "rgba(0, 0, 0, 0)"; }));
+await M.screenshot({ path: `${SHOTS}/25-hot.png` });
+await M.evaluate(({ d, old }) => { if (old) MPStore.put("dinner:" + d, old); else MPStore.del("dinner:" + d); MPStore.del("done:" + d + ":dn:红烧肉"); }, hotSaved);
+await M.evaluate(({ d }) => MPStore.put("dinner:" + d, { dishes: ["红烧肉", "番茄炒蛋"] }), hotSaved); await M.waitForTimeout(200);
+check("返工⑧兜底：首页盘子照片没抠过就不裁圆，整张放进去，外沿淡出", await M.evaluate(() => { const i = document.querySelector("#home-root .hm-plate img.hm-pl"); if (!i) return false; const s = getComputedStyle(i); return s.objectFit === "contain" && s.borderRadius === "0px" && /gradient/.test(s.maskImage || s.webkitMaskImage); }));
+await M.evaluate(({ d, old }) => { if (old) MPStore.put("dinner:" + d, old); else MPStore.del("dinner:" + d); }, hotSaved); await M.waitForTimeout(150);
 // 返工：从明天进「定一周」，顶上「‹ 回首页」和所选日期；底栏首页不亮；回去还是明天
 await M.locator("#home-root .hm-days button").nth(1).click(); await M.waitForTimeout(100);
 await M.click("#home-plan"); await M.waitForTimeout(150);

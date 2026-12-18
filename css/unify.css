@@ -50,6 +50,21 @@
 #view-buy .buy-row { border-bottom: 1px solid var(--u-line) !important; background: none !important; box-shadow: none !important; border-radius: 0 !important; }
 .bottom-nav.nv2 .nav-badge { display: none !important; }
 
+/* 返工⑧兜底（Codex #140775）：没抠过的照片不裁圆，整张等比放进去，只在外沿淡出，主体不缺边。抠好的（.cut）才按盘子摆 */
+#view-home .hm-plate img.hm-pl:not(.cut), #view-album img.al-pl:not(.cut) {
+  border-radius: 0 !important; aspect-ratio: auto !important; height: auto !important; object-fit: contain !important; box-shadow: none !important; filter: none !important;
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 66%, transparent 100%); mask-image: radial-gradient(ellipse at center, #000 66%, transparent 100%);
+}
+#view-home .hm-plate:has(img.hm-pl:not(.cut)) { border-radius: 0; }
+
+/* 返工⑩「趁热」：成品照片渐隐进纸里，竖排标题垫纯纸色 */
+.hm-fade { position: relative; height: 430px; margin: 0 -20px; overflow: hidden; }
+.hm-fade .hm-fi { position: absolute; inset: 0; padding: 0; border: 0; background: none; }
+.hm-fade .hm-fi img { width: 100%; height: 100%; object-fit: cover; display: block;
+  -webkit-mask-image: linear-gradient(#000 55%, transparent 100%), linear-gradient(90deg, transparent 0, #000 22%);
+  -webkit-mask-composite: source-in; mask-image: linear-gradient(#000 55%, transparent 100%), linear-gradient(90deg, transparent 0, #000 22%); mask-composite: intersect; }
+.hm-fade .hm-vt { background: #fbf1de; padding: 14px 10px 16px; border-radius: 0 0 6px 0; left: 0 !important; top: 0 !important; text-shadow: none !important; }
+
 /* 首页日期后面的农历（返工⑨，照 mock 的 .lu） */
 .hm-su .hm-lu { margin-left: 10px; font-size: 15px; color: var(--u-mut); letter-spacing: .06em; }
 
