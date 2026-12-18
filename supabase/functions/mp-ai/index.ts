@@ -236,11 +236,19 @@ async function sha1(s: string) {
   const d = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(s));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
 }
-// 家庭目录：用家庭密钥算出来的一串（SHA-256 前 24 位），存储路径里只放它，不放密钥本身
-async function famDir(h: string) {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("mealsea-photos|" + h));
-  return "f" + [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 24);
+// 家庭目录：每家一个独立随机 id，存在 mp_secrets 里 k = 'photodir:<家庭密钥>'（Codex #140780、#140819）。
+// 跟密钥没有计算关系：换密钥时把这一行改到新密钥名下，旧照片照样能签；旧密钥那一行删掉，就再也签不了
+async function famDir(h: string, sbc = sbAdmin()) {
+  const k = "photodir:" + h;
+  const { data } = await sbc.from("mp_secrets").select("v").eq("k", k).maybeSingle();
+  if (data?.v) return String(data.v);
+  const id = "f" + crypto.randomUUID().replace(/-/g, "").slice(0, 24);
+  await sbc.from("mp_secrets").upsert([{ k, v: id }], { onConflict: "k", ignoreDuplicates: true });
+  const { data: again } = await sbc.from("mp_secrets").select("v").eq("k", k).maybeSingle(); // 两台手机同时来，以先写进去的为准
+  return String(again?.v || id);
 }
+let _sbAdmin: ReturnType<typeof createClient> | null = null;
+function sbAdmin() { return _sbAdmin || (_sbAdmin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!)); }
 const SIGN_TTL = 6 * 3600; // 临时链接 6 小时过期
 
 const RECIPE_SCHEMA = {
@@ -407,9 +415,13 @@ Deno.serve(async (req) => {
   if (body.task === "tts") {
     const text = String(body.text || "").trim().slice(0, 500);
     if (!text) return json({ error: "no text" }, 400);
-    const path = `${h}/${await sha1(TTS_VOICE + "|" + text)}.wav`;
-    const pub = sb.storage.from("mp-tts").getPublicUrl(path).data.publicUrl;
-    try { const hd = await fetch(pub, { method: "HEAD" }); if (hd.ok) return json({ url: pub, cached: true }); } catch { /* 没存过 */ }
+    // 跟照片一样（小管家 #140817）：路径不带家庭密钥，用家庭目录；回给手机的是临时链接（存储改私有以后也能放）
+    const path = `${await famDir(h, sb)}/${await sha1(TTS_VOICE + "|" + text)}.wav`;
+    const signTts = async () => { const s = await sb.storage.from("mp-tts").createSignedUrl(path, SIGN_TTL); return s.data?.signedUrl || ""; };
+    try {
+      const ex = await sb.storage.from("mp-tts").list(path.split("/")[0], { search: path.split("/")[1], limit: 1 });
+      if (ex.data && ex.data.some((f) => f.name === path.split("/")[1])) { const u = await signTts(); if (u) return json({ url: u, cached: true }); }
+    } catch { /* 没存过 */ }
     try {
       const tmp = await tts(text);
       try {
@@ -417,7 +429,7 @@ Deno.serve(async (req) => {
         if (a.ok) {
           const bytes = new Uint8Array(await a.arrayBuffer());
           const up = await sb.storage.from("mp-tts").upload(path, bytes, { contentType: "audio/wav", upsert: true });
-          if (!up.error) return json({ url: pub });
+          if (!up.error) { const u = await signTts(); if (u) return json({ url: u }); }
           console.error("tts upload", up.error.message);
         }
       } catch (e) { console.error("tts store", (e as Error).message); }

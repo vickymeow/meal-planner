@@ -51,14 +51,22 @@
 .bottom-nav.nv2 .nav-badge { display: none !important; }
 
 /* 返工⑧兜底（Codex #140775）：没抠过的照片不裁圆，整张等比放进去，只在外沿淡出，主体不缺边。抠好的（.cut）才按盘子摆 */
-#view-home .hm-plate img.hm-pl:not(.cut), #view-album img.al-pl:not(.cut) {
+/* closest-side：四条边的中点也淡到透明，不会留下直线边、矩形角（Codex #140808） */
+#view-home .hm-plate img.hm-pl:not(.cut), #view-album img.al-pl:not(.cut), #view-album img.al-sm:not(.cut) {
   border-radius: 0 !important; aspect-ratio: auto !important; height: auto !important; object-fit: contain !important; box-shadow: none !important; filter: none !important;
-  -webkit-mask-image: radial-gradient(ellipse at center, #000 66%, transparent 100%); mask-image: radial-gradient(ellipse at center, #000 66%, transparent 100%);
+  -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent 100%); mask-image: radial-gradient(closest-side, #000 62%, transparent 100%);
 }
+#view-album img.al-sm:not(.cut) { width: 72px !important; max-height: 64px; }
+/* 短屏（比如 375×667 再加两行提示）：「趁热」主图按可用高度收小，菜名和「做好了」留在首屏 */
+.hm-fade { height: clamp(220px, calc(100dvh - 430px), 430px) !important; }
 #view-home .hm-plate:has(img.hm-pl:not(.cut)) { border-radius: 0; }
+/* 没抠过的图不出血：不许伸出页面边，长盘两端、锅柄都留在画面里（出血只给抠好的盘子） */
+#view-home .hm-plate:has(img.hm-pl:not(.cut)) { max-width: calc(100% - 28px); }
+#view-home .hm-tb .hm-plate.p0:has(img.hm-pl:not(.cut)) { right: 14px !important; }
+#view-home .hm-tb .hm-plate.p2:has(img.hm-pl:not(.cut)) { right: 14px !important; }
 
 /* 返工⑩「趁热」：成品照片渐隐进纸里，竖排标题垫纯纸色 */
-.hm-fade { position: relative; height: 430px; margin: 0 -20px; overflow: hidden; }
+.hm-fade { position: relative; margin: 0 -20px; overflow: hidden; }
 .hm-fade .hm-fi { position: absolute; inset: 0; padding: 0; border: 0; background: none; }
 .hm-fade .hm-fi img { width: 100%; height: 100%; object-fit: cover; display: block;
   -webkit-mask-image: linear-gradient(#000 55%, transparent 100%), linear-gradient(90deg, transparent 0, #000 22%);

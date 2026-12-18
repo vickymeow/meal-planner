@@ -423,7 +423,9 @@
       if (Object.keys(got).length) renderAll();
     }, function () {});
   }
+  var SAMPLE_PLATES = { "清蒸鲈鱼": "photos/samples/long-plate.svg", "红烧带鱼": "photos/samples/long-plate.svg", "番茄炒蛋": "photos/samples/handle-pot.svg", "红烧肉": "photos/samples/handle-pot.svg" };
   function photoSrc(name) {
+    if (ui.samplePlates && SAMPLE_PLATES[name]) return SAMPLE_PLATES[name];
     var p = S.get("photo:" + name);
     if (p && p.path) { var su = signedSrc(p.path); if (su && !failedImg[su]) return su; }
     if (p && p.src && !failedImg[p.src]) return p.src;
@@ -3469,6 +3471,8 @@
     if (me && person(me)) LS.set("mp:me", me); else me = LS.get("mp:me", null);
     if (!person(me)) me = null;
     ui.me = me;
+    // 验收样图（小管家 #140814）：没连家里（无密钥预览）时，?sample=plates 把两道菜的照片换成长盘、带柄锅的样图，只存在这部手机
+    if (q.get("sample") === "plates" && !h) ui.samplePlates = true;
 
     buildFeedbackSlots();
     setGuestOpen(false);

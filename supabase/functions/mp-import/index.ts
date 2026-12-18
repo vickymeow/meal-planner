@@ -288,8 +288,13 @@ Deno.serve(async (req) => {
         if (bytes.length > 1000) {
           const ext = type.includes("jpeg") ? "jpg" : type.includes("webp") ? "webp" : type.includes("png") ? "png" : "jpg";
           // 路径不带家庭密钥（小管家 #140779 ②），跟 mp-ai 同一套家庭目录；回给手机的是 6 小时的临时链接，记录里只存 path
-          const dd = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("mealsea-photos|" + h));
-          const dir = "f" + [...new Uint8Array(dd)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 24);
+          // 家庭目录跟 mp-ai 同一个：mp_secrets 里 'photodir:<家庭密钥>'，没有就建一个随机的
+          const dk = "photodir:" + h;
+          let dir = String((await sb.from("mp_secrets").select("v").eq("k", dk).maybeSingle()).data?.v || "");
+          if (!dir) {
+            await sb.from("mp_secrets").upsert([{ k: dk, v: "f" + crypto.randomUUID().replace(/-/g, "").slice(0, 24) }], { onConflict: "k", ignoreDuplicates: true });
+            dir = String((await sb.from("mp_secrets").select("v").eq("k", dk).maybeSingle()).data?.v || "");
+          }
           const path = `${dir}/xhs-${crypto.randomUUID()}.${ext}`;
           const up = await sb.storage.from("mp-photos").upload(path, bytes, { contentType: type, upsert: true });
           if (!up.error) {

@@ -565,6 +565,18 @@ const cvOk = await M.evaluate(() => { const t = document.querySelector("#album-m
 check("2d：小屏封面右边那句字不被照片压住", cvOk);
 await M.screenshot({ path: `${SHOTS}/23-album-small.png` });
 await M.setViewportSize(vp0); await M.click("#nav-today"); await M.waitForTimeout(100);
+// 验收样图（#140814）：无密钥 + ?sample=plates，长盘、带柄锅整张显示、只淡外缘；回望食单缩略图也不裁圆
+const sp = await (await browser.newContext({ ...devices["iPhone 13"], viewport: { width: 375, height: 667 } })).newPage();
+await sp.goto(`${BASE}/?me=mom&sample=plates`); await sp.waitForTimeout(500);
+await sp.evaluate(() => { const f = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }; MPStore.put("dinner:" + f(0), { dishes: ["清蒸鲈鱼", "红烧肉"] }); MPStore.put("dinner:" + f(-1), { dishes: ["番茄炒蛋"] }); });
+await sp.click("#nav-today"); await sp.waitForTimeout(300);
+const spOk = await sp.evaluate(() => [...document.querySelectorAll("#home-root .hm-plate img.hm-pl")].map((i) => { const s = getComputedStyle(i); return /samples\//.test(i.src) && s.objectFit === "contain" && s.borderRadius === "0px" && /closest-side/.test(s.maskImage || s.webkitMaskImage); }));
+check("样图：首页长盘、带柄锅整张显示（contain、不裁圆、closest-side 淡外缘）", spOk.length === 2 && spOk.every(Boolean), JSON.stringify(spOk));
+await sp.screenshot({ path: `${SHOTS}/26-sample-home.png` });
+await sp.click("#nav-album"); await sp.locator("#album-mg .nxp").click(); await sp.waitForTimeout(950);
+check("样图：回望「一周食单」缩略图不裁圆、整张显示", await sp.evaluate(() => { const i = document.querySelector("#album-mg .wk7 img.al-sm"); if (!i) return false; const s = getComputedStyle(i); return s.objectFit === "contain" && s.borderRadius === "0px"; }));
+await sp.screenshot({ path: `${SHOTS}/27-sample-album.png` });
+await sp.context().close();
 // 小管家 #140272 ③：没家庭密钥（顶上提示占两行）+ 375×667，回望页码也能滚到底栏上方
 const nk = await (await browser.newContext({ ...devices["iPhone 13"], viewport: { width: 375, height: 667 } })).newPage();
 await nk.goto(`${BASE}/?me=mom`); await nk.waitForTimeout(500);

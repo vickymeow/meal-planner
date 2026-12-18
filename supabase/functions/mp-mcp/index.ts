@@ -469,6 +469,31 @@ const SHOP_TOOLS: Tool[] = [
     },
   },
   {
+    // 隔离测试版 mp-mcp-shoptest 验过了（小管家 #140816），同步到正式版
+    name: "import_shopping",
+    description: "把 Muse 原来记着的清单一次导进来。重复导入不会新增：同名没买的已有就只更新店和数量。",
+    write: true,
+    inputSchema: S({ items: { type: "array", items: S({ name: { type: "string" }, qty: { type: "string" }, store: { type: "string" } }, ["name"]) } }, ["items"]),
+    run: async (h, a) => {
+      const list0 = Array.isArray(a.items) ? a.items.slice(0, 200) : [];
+      const m = await pullAll(h), rows = list(m, "co:"), ops: { id: string; data: unknown }[] = [], out = { added: 0, updated: 0, same: 0 };
+      for (const x of list0) {
+        const name = String(x?.name || "").trim().slice(0, 40); if (!name) continue;
+        const qty = String(x?.qty || "").trim().slice(0, 20), store = x?.store === undefined ? undefined : String(x.store).trim().slice(0, 30);
+        const same = rows.find((r) => r.data?.name === name && !r.data?.bought);
+        if (same) {
+          const data = { ...same.data, store: store !== undefined ? store : storeOf(same.data), ...(qty ? { qty } : {}) };
+          if (JSON.stringify(data) !== JSON.stringify(same.data)) { ops.push({ id: same.id, data }); same.data = data; out.updated++; } else out.same++;
+        } else {
+          const it = { id: `co:${Date.now()}-${rnd()}`, data: { name, qty, store: store || "", bought: false, from: "muse", t: Date.now() } };
+          ops.push(it); rows.push(it as Item); out.added++;
+        }
+      }
+      if (ops.length) await push(h, [...ops, logOp("muse", `导入了购物清单：新加 ${out.added} 样，改了 ${out.updated} 样`)], "muse");
+      return { ok: true, ...out };
+    },
+  },
+  {
     name: "check_shopping",
     description: "把共享购物清单里的一样标成买好了（bought=false 改回没买）。用 id，或者用名字找还没买的那一条。",
     write: true,
