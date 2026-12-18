@@ -92,6 +92,8 @@ async function phone(me, tz) {
         { type: "wish", date: "", dish: "卤牛肉", on: true, level: 3, qty: "" } ] }) });
     }
     if (b.task === "photo") { (b.manual ? aiCalls.manualPhoto : aiCalls.photo).push(b.name); return r.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: "photo_failed" }) }); }
+    // 私有存储（#140779）：假的 sign，只签这个家目录（f 开头）下的；签出来的链接用一张内嵌小图
+    if (b.task === "sign") { aiCalls.sign = (aiCalls.sign || 0) + 1; const urls = {}; (b.paths || []).filter((p) => /^f[0-9a-f]{24}\//.test(p)).forEach((p) => { urls[p] = "data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==#" + p; }); return r.fulfill({ contentType: "application/json", body: JSON.stringify({ urls, ttl: 21600 }) }); }
     if (b.task === "tts") { aiCalls.tts++; return r.fulfill({ contentType: "application/json", body: JSON.stringify({ url: "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=" }) }); }
     if (b.task === "transcribe") {
       const wav = Buffer.from(b.audio || "", "base64");
@@ -171,6 +173,12 @@ await M.evaluate(({ d, old }) => { if (old) MPStore.put("dinner:" + d, old); els
 await M.evaluate(({ d }) => MPStore.put("dinner:" + d, { dishes: ["红烧肉", "番茄炒蛋"] }), hotSaved); await M.waitForTimeout(200);
 check("返工⑧兜底：首页盘子照片没抠过就不裁圆，整张放进去，外沿淡出", await M.evaluate(() => { const i = document.querySelector("#home-root .hm-plate img.hm-pl"); if (!i) return false; const s = getComputedStyle(i); return s.objectFit === "contain" && s.borderRadius === "0px" && /gradient/.test(s.maskImage || s.webkitMaskImage); }));
 await M.evaluate(({ d, old }) => { if (old) MPStore.put("dinner:" + d, old); else MPStore.del("dinner:" + d); }, hotSaved); await M.waitForTimeout(150);
+// 私有存储（#140779 ①②，代码先写）：照片记录只有 path（不含家庭密钥）→ 找 mp-ai 换临时链接再显示
+await M.evaluate(() => MPStore.put("photo:番茄炒蛋", { path: "f0123456789abcdef01234567/test.jpg", ai: true, t: Date.now() }));
+await M.click("#nav-menu"); await M.waitForTimeout(500);
+check("私有存储：path 照片换成临时链接显示", await M.evaluate(() => [...document.querySelectorAll('#menu-list img[data-dish="番茄炒蛋"]')].some((i) => /#f0123456789abcdef01234567\/test\.jpg$/.test(i.src))) && (aiCalls.sign || 0) >= 1);
+await M.evaluate(() => MPStore.del("photo:番茄炒蛋"));
+await M.click("#nav-today"); await M.waitForTimeout(150);
 // 返工：从明天进「定一周」，顶上「‹ 回首页」和所选日期；底栏首页不亮；回去还是明天
 await M.locator("#home-root .hm-days button").nth(1).click(); await M.waitForTimeout(100);
 await M.click("#home-plan"); await M.waitForTimeout(150);
