@@ -14,6 +14,10 @@
 // 可选设置：QWEN_BASE_URL / DASHSCOPE_BASE_URL（地址）、QWEN_MODEL / QWEN_CHAT_MODEL（对话模型）、QWEN_ASR_MODEL（语音模型）
 // 只接受带正确家庭密钥（h）的请求。
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { writeGate, pushServer, getMarker } from "../_shared/write-switch.js";
+// 测试副本开关（小管家 #142103 ②）：部署 mp-ai-hotfix 这类测试副本时把这里改成 true，
+// 照片写库就改用 mp_push_server_test / mp_photo_marker_test（只认测试家庭），找不到直接报错、不退回正式函数。正式 mp-ai 必须是 false。
+const TEST_MODE = false;
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -236,6 +240,24 @@ async function sha1(s: string) {
   const d = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(s));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
 }
+// 家庭目录：每家一个独立随机 id，存在 mp_secrets 里 k = 'photodir:<家庭密钥>'（Codex #140780、#140819）。
+// 跟密钥没有计算关系：换密钥时把这一行改到新密钥名下，旧照片照样能签；旧密钥那一行删掉，就再也签不了
+async function famDir(h: string, sbc = sbAdmin()) {
+  const k = "photodir:" + h;
+  const { data } = await sbc.from("mp_secrets").select("v").eq("k", k).maybeSingle();
+  if (data?.v) return String(data.v);
+  const id = "f" + crypto.randomUUID().replace(/-/g, "").slice(0, 24);
+  await sbc.from("mp_secrets").upsert([{ k, v: id }], { onConflict: "k", ignoreDuplicates: true });
+  const { data: again } = await sbc.from("mp_secrets").select("v").eq("k", k).maybeSingle(); // 两台手机同时来，以先写进去的为准
+  return String(again?.v || id);
+}
+let _sbAdmin: ReturnType<typeof createClient> | null = null;
+function sbAdmin() { return _sbAdmin || (_sbAdmin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!)); }
+const SIGN_TTL = 6 * 3600; // 临时链接 6 小时过期
+// 读 mp_secrets 一行（给写入开关用）；读出错就 throw，开关按暂停处理
+function readSecret(sbc: ReturnType<typeof createClient>) {
+  return async (k: string) => { const { data, error } = await sbc.from("mp_secrets").select("v").eq("k", k).maybeSingle(); if (error) throw error; return data?.v ?? null; };
+}
 
 const RECIPE_SCHEMA = {
   type: "object",
@@ -326,6 +348,8 @@ Deno.serve(async (req) => {
   const { data: home } = await sb.from("mp_households").select("id").eq("id", h).maybeSingle();
   if (!home) return json({ error: "unknown household" }, 403);
 
+  // 脱敏计数（小管家 #141941、#141949）：只记哪一类请求、带没带 cap、时间；不记家庭密钥、不记内容。看「还有没有旧页面」用
+  console.log(JSON.stringify({ ev: "mp-req", fn: "mp-ai", task: String(body.task || "").slice(0, 20), cap: body.cap === "path", t: new Date().toISOString() }));
   if (!KEYS.length) return json({ error: "no_key" }, 503);
 
   // 诊断：试一句话，报告哪把 key、哪个地址、哪个模型能用（不返回 key 本身）
@@ -346,11 +370,31 @@ Deno.serve(async (req) => {
     return "text" in r ? json(r) : json({ error: r.error }, r.status);
   }
 
+  // 换临时链接（小管家 #140779 ①）：只给这个家目录下的文件签，几小时就过期；别家的、旧路径（带密钥的）一律不签
+  if (body.task === "sign") {
+    const dir = (await famDir(h)) + "/";
+    const paths = (Array.isArray(body.paths) ? body.paths : []).map(String).filter((p: string) => p.startsWith(dir) && !p.includes("..")).slice(0, 100);
+    if (!paths.length) return json({ urls: {}, ttl: SIGN_TTL });
+    const { data, error } = await sb.storage.from("mp-photos").createSignedUrls(paths, SIGN_TTL);
+    if (error) return json({ error: "sign_failed" }, 502);
+    const urls: Record<string, string> = {};
+    for (const x of data || []) if (x.path && x.signedUrl && !x.error) urls[x.path] = x.signedUrl;
+    return json({ urls, ttl: SIGN_TTL });
+  }
+  // 旧页面（没带 cap: "path"）认不得只有 path 的照片记录：不生成、不写记录，让它刷新（小管家 #141898）
+  if (body.task === "photo" && body.cap !== "path") return json({ error: "refresh", message: "请刷新页面" }, 426);
+  // 写入开关（小管家 #141939）：照片开关没打开就不生成
+  if (body.task === "photo") { const g = await writeGate("photo", readSecret(sb)); if (g) return json(g.body, g.status); }
   // 生成菜品照：存进 mp-photos，再写进家里的同步库（全家手机都能看到）
   if (body.task === "photo") {
     const name = String(body.name || "").trim().slice(0, 30);
     if (!name) return json({ error: "no name" }, 400);
     const hint = String(body.hint || "").slice(0, 160);
+    // 开始画之前记下这道菜照片现在的标记；画好写回时比对，期间有人换了图、删了图就不写（小管家 #142024、#142110）。
+    // 取不到标记就不开始画（不能带空 expect 去写，那等于无条件写入）
+    let expect: string;
+    try { expect = await getMarker(sb, h, "photo:" + name, { testMode: TEST_MODE }); }
+    catch (e) { console.error("marker", (e as Error).message); return json({ error: "marker_failed", message: "现在画不了，等一下再试" }, 503); }
     // 先让 Qwen 用一句话描述这道菜做好后的样子（菜名不一定看得出来，比如小酥肉是炸的肉条）
     let looks = "";
     try {
@@ -372,16 +416,25 @@ Deno.serve(async (req) => {
         bytes = await im.encodeJPEG(80);
         type = "image/jpeg";
       } catch (e) { console.error("compress failed", (e as Error).message); }
-      const path = `${h}/${await sha1(name + Date.now())}.${type.includes("jpeg") ? "jpg" : type.includes("webp") ? "webp" : "png"}`;
+      // 路径不再带家庭密钥（小管家 #140779 ②）：<家庭目录（密钥算出来的，反推不回去）>/<随机 id>；记录里只存 path，看的时候走 task "sign" 换临时链接
+      const path = `${await famDir(h)}/${crypto.randomUUID()}.${type.includes("jpeg") ? "jpg" : type.includes("webp") ? "webp" : "png"}`;
       const up = await sb.storage.from("mp-photos").upload(path, bytes, { contentType: type, upsert: true });
       if (up.error) throw new HttpErr(502, "upload " + up.error.message);
-      const src = sb.storage.from("mp-photos").getPublicUrl(path).data.publicUrl;
-      await sb.rpc("mp_push", { h, items: [{ id: "photo:" + name, data: { src, ai: true, t: Date.now() }, by: "ai" }] });
-      return json({ src, looks, bytes: bytes.length });
+      // 看写入结果（小管家 #142055 ③、#142066 ①）：写失败、或者画的期间有人换了图（stale），都不能当成功回给手机
+      const w = await pushServer(sb, h, [{ id: "photo:" + name, data: { path, ai: true, t: Date.now() }, by: "ai", expect }], { testMode: TEST_MODE, noFallback: true });
+      if (w.error) throw new HttpErr(502, "save " + (w.error.message || "failed"));
+      // 已经传上去的文件先留着，不删（小管家 #142055 ①）
+      if (w.skipped.length) return json({ error: "stale", message: "画的时候照片已经换过了，没盖上去", skipped: w.skipped }, 409);
+      return json({ path, looks, bytes: bytes.length });
     } catch (e) {
       console.error("photo error", (e as Error).message);
       // 家里人点「AI 画一张 / 再换一张」的：失败了原来的照片留着；自动配图的才记「失败」（24 小时内不再自动试）
-      if (!body.manual) await sb.rpc("mp_push", { h, items: [{ id: "photo:" + name, data: { failed: true, t: Date.now() }, by: "ai" }] });
+      // 失败状态记在单独的 photojob:<菜>（小管家 #141964），不碰 photo:<菜>，免得把有效照片记录盖掉
+      // 测试模式下也不碰正式 mp_push（小管家 #142105）
+      if (!body.manual) {
+        const job = [{ id: "photojob:" + name, data: { failed: true, t: Date.now() }, by: "ai" }];
+        if (TEST_MODE) await pushServer(sb, h, job, { testMode: true }); else await sb.rpc("mp_push", { h, items: job });
+      }
       return json({ error: "photo_failed", detail: (e as Error).message.slice(0, 200) }, 502);
     }
   }
@@ -390,9 +443,15 @@ Deno.serve(async (req) => {
   if (body.task === "tts") {
     const text = String(body.text || "").trim().slice(0, 500);
     if (!text) return json({ error: "no text" }, 400);
-    const path = `${h}/${await sha1(TTS_VOICE + "|" + text)}.wav`;
-    const pub = sb.storage.from("mp-tts").getPublicUrl(path).data.publicUrl;
-    try { const hd = await fetch(pub, { method: "HEAD" }); if (hd.ok) return json({ url: pub, cached: true }); } catch { /* 没存过 */ }
+    // 跟照片一样（小管家 #140817）：路径不带家庭密钥，用家庭目录；回给手机的是临时链接（存储改私有以后也能放）
+    const path = `${await famDir(h, sb)}/${await sha1(TTS_VOICE + "|" + text)}.wav`;
+    const signTts = async () => { const s = await sb.storage.from("mp-tts").createSignedUrl(path, SIGN_TTL); return s.data?.signedUrl || ""; };
+    try {
+      const ex = await sb.storage.from("mp-tts").list(path.split("/")[0], { search: path.split("/")[1], limit: 1 });
+      if (ex.data && ex.data.some((f) => f.name === path.split("/")[1])) { const u = await signTts(); if (u) return json({ url: u, cached: true }); }
+    } catch { /* 没存过 */ }
+    // 写入开关（小管家 #141939）：缓存没命中、要新生成录音时，录音开关没打开就不生成
+    { const g = await writeGate("tts", readSecret(sb)); if (g) return json(g.body, g.status); }
     try {
       const tmp = await tts(text);
       try {
@@ -400,7 +459,7 @@ Deno.serve(async (req) => {
         if (a.ok) {
           const bytes = new Uint8Array(await a.arrayBuffer());
           const up = await sb.storage.from("mp-tts").upload(path, bytes, { contentType: "audio/wav", upsert: true });
-          if (!up.error) return json({ url: pub });
+          if (!up.error) { const u = await signTts(); if (u) return json({ url: u }); }
           console.error("tts upload", up.error.message);
         }
       } catch (e) { console.error("tts store", (e as Error).message); }

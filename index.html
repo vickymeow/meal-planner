@@ -17,17 +17,29 @@
     <link rel="stylesheet" href="css/mock-v19.css" />
     <link rel="stylesheet" href="css/app.css" />
     <link rel="stylesheet" href="css/theme-cream.css" />
+    <link rel="stylesheet" href="css/home.css" />
+    <link rel="stylesheet" href="css/nav-album.css" />
+    <link rel="stylesheet" href="css/unify.css" />
   </head>
   <body>
     <div class="screen" id="screen">
       <div class="sync-bar" id="sync-bar" role="status" hidden></div>
 
-      <!-- ============ 妈妈屏 · 今天 ============ -->
-      <section class="view" id="view-today" aria-label="今天" hidden>
+      <!-- ============ 首页：一次只讲一天（妈妈和家里人共用，内容按人不同） ============ -->
+      <section class="view" id="view-home" aria-label="首页" hidden>
+        <div class="screen-scroll hm-scroll">
+          <div id="home-root"></div>
+          <div class="notify-banner" hidden></div>
+        </div>
+      </section>
+
+      <!-- ============ 妈妈屏 · 定一周 / 照着做（从首页进来） ============ -->
+      <section class="view" id="view-today" aria-label="定一周" hidden>
         <div class="screen-scroll">
+          <div class="wk-top"><button type="button" class="wk-back" id="wk-back-mom">‹ 回首页</button><b class="wk-date" id="wk-date-mom"></b></div>
           <div class="switch" id="mode-switch" role="tablist" aria-label="定计划还是照着做">
-            <button id="tab-plan" class="on" type="button" role="tab">📋 定计划</button>
-            <button id="tab-cook" type="button" role="tab">🍳 照着做</button>
+            <button id="tab-plan" class="on" type="button" role="tab">定一周</button>
+            <button id="tab-cook" type="button" role="tab">照着做</button>
           </div>
 
           <div class="notify-banner" hidden></div>
@@ -66,7 +78,7 @@
               <div class="day-meta" id="cook-meta"></div>
             </div>
             <div class="day-strip" id="cook-strip" role="tablist" aria-label="看哪天" style="margin-top:12px"></div>
-            <button class="read-btn" id="read-btn" type="button" style="margin-top:16px">🔊 把今天的安排读给我听</button>
+            <button class="read-btn" id="read-btn" type="button" style="margin-top:16px">把今天的安排读给我听</button>
             <div class="read-panel" id="read-panel" hidden></div>
             <div class="sec" style="margin-top:18px" id="morning"></div>
             <div class="today-line" id="today-line"></div>
@@ -79,12 +91,13 @@
         </div>
       </section>
 
-      <!-- ============ 家里人屏（Vicky / 小陈 / 爸爸） ============ -->
+      <!-- ============ 家里人屏 · 我的安排 / 本周菜单（从首页进来） ============ -->
       <section class="view" id="view-family" aria-label="我的这屏" hidden>
         <div class="screen-scroll">
+          <div class="wk-top"><button type="button" class="wk-back" id="wk-back-fam">‹ 回首页</button><b class="wk-date" id="wk-date-fam"></b></div>
           <div class="switch tab-switch" id="fam-switch" role="tablist" aria-label="我的安排还是本周菜单">
-            <button id="dtab-order" class="on" type="button" role="tab">📝 我的安排</button>
-            <button id="dtab-menu" type="button" role="tab">🍲 本周菜单</button>
+            <button id="dtab-order" class="on" type="button" role="tab">我的安排</button>
+            <button id="dtab-menu" type="button" role="tab">本周菜单</button>
           </div>
           <div class="day-head">
             <div class="day-date" id="fam-date"></div>
@@ -124,8 +137,8 @@
                 <div class="sum-body" id="fam-wishes"></div>
               </div>
             </div>
-            <div class="guest-lite">
-              <button class="guest-link" id="guest-fold-btn" type="button" aria-expanded="false" aria-controls="guest-body">＋ 有客人来</button>
+            <div class="guest-lite" id="guest-lite">
+              <button class="guest-link" id="guest-fold-btn" type="button" aria-expanded="false" aria-controls="guest-body">＋ 有客来</button>
               <span class="guest-summary" id="guest-summary" hidden></span>
               <div class="guest-collapsed-note" id="guest-collapsed-note" hidden></div>
               <div id="guest-body" hidden>
@@ -161,15 +174,18 @@
       <!-- ============ 菜谱 ============ -->
       <section class="view" id="view-menu" aria-label="菜谱" hidden>
         <div class="screen-scroll">
-          <div class="day-head">
-            <div class="day-when">菜谱</div>
-            <div class="day-date" style="font-size:27px">全部的菜都在这</div>
-            <div class="day-note">想做鱼，点「🐟 鱼」。</div>
+          <!-- 返工⑤：照第二版 mock——标题、找一道菜 + 一个「＋」、分类、菜图格子 -->
+          <h1 class="pg-h1">菜谱</h1>
+          <div class="mn-q">
+            <input class="add-input" id="menu-q" type="search" placeholder="找一道菜" aria-label="找一道菜" />
+            <button type="button" class="mn-plus" id="menu-plus" aria-label="加新菜" aria-expanded="false" aria-controls="menu-plus-pop">＋</button>
           </div>
-          <div class="sec" style="margin-top:20px">
-            <button class="menu-add" id="menu-add-btn" type="button">＋ 加一道新菜</button>
-            <button class="menu-rec" id="menu-rec-btn" type="button">✨ 帮我想新菜</button>
-            <button class="menu-add menu-link" id="menu-link-btn" type="button">🔗 贴小红书链接加菜</button>
+          <div class="mn-pop" id="menu-plus-pop" hidden>
+            <button class="menu-add" id="menu-add-btn" type="button">加一道新菜</button>
+            <button class="menu-rec" id="menu-rec-btn" type="button">帮我想新菜</button>
+            <button class="menu-add menu-link" id="menu-link-btn" type="button">贴小红书链接加菜</button>
+          </div>
+          <div class="sec mn-body">
             <div class="switch menu-tabs" id="menu-tabs" role="tablist" aria-label="早饭还是晚饭"></div>
             <div class="filter-row" id="menu-filter" aria-label="按主料找菜"></div>
             <div id="menu-list"></div>
@@ -182,14 +198,17 @@
         <div class="screen-scroll">
           <div class="day-head">
             <div class="day-when">买菜</div>
-            <div class="day-date" style="font-size:27px">这一周要买的</div>
-            <div class="day-note">买到了点一下，就划掉。</div>
+            <div class="day-date" style="font-size:27px">共享购物清单</div>
           </div>
           <div class="sec" style="margin-top:20px">
             <div class="buy-sum" id="buy-sum"></div>
           </div>
-          <div class="sec card-sec acc-gold">
-            <h2 class="sec-title"><span class="sec-ic" aria-hidden="true">🥛</span>自己加的</h2>
+          <div class="sec card-sec acc-green">
+            <h2 class="sec-title"><span class="sec-ic" aria-hidden="true">🥬</span>菜单和日常</h2>
+            <div class="day-note" style="margin:-4px 0 10px">做菜要用的会自动出来；去 Weee 点橙色按钮</div>
+            <button type="button" class="fold-btn" id="buy-toggle" aria-expanded="true" aria-controls="buy-list"></button>
+            <div id="buy-list"></div>
+            <div id="custom-list"></div>
             <button type="button" class="fold-btn" id="custom-toggle" aria-expanded="false" aria-controls="custom-body"></button>
             <div id="custom-body" hidden>
               <div style="font-size:15.5px;font-weight:800;color:#5d4f3f;margin-bottom:8px">常买，点一下就加：</div>
@@ -209,16 +228,23 @@
                 <button class="sheet-cta" id="custom-add-btn" type="button" style="background:#2e7d5b">＋ 加到清单里</button>
               </div>
             </div>
-            <div id="custom-list"></div>
           </div>
-          <div class="sec card-sec acc-green">
-            <h2 class="sec-title"><span class="sec-ic" aria-hidden="true">🥬</span>做菜要买的</h2>
-            <button type="button" class="fold-btn" id="buy-toggle" aria-expanded="true" aria-controls="buy-list"></button>
-            <div id="buy-list"></div>
-          </div>
-          <div class="sec card-sec acc-blue">
-            <h2 class="sec-title"><span class="sec-ic" aria-hidden="true">📅</span>这一周每天做什么</h2>
-            <div id="week-list"></div>
+          <div class="sec card-sec acc-blue" id="costco-sec">
+            <h2 class="sec-title">共享购物清单</h2>
+            <div class="day-note" id="costco-note" style="margin:-4px 0 10px"></div>
+            <div id="costco-list"></div>
+            <div class="custom-box" style="margin-top:12px">
+              <label for="costco-name">还要买</label>
+              <div class="name-row">
+                <input class="add-input" id="costco-name" type="text" placeholder="比如：厨房纸" aria-label="要买的东西" />
+                <button class="voice-btn" id="costco-voice" type="button" aria-label="说话输入要买的东西"></button>
+              </div>
+              <label for="costco-qty">买多少</label>
+              <input class="add-input" id="costco-qty" type="text" placeholder="比如：1 提" aria-label="份量" />
+              <label>在哪买</label>
+              <div class="shop-stores" id="shop-store-row" role="group" aria-label="在哪家店买"></div>
+              <button class="sheet-cta" id="costco-add-btn" type="button">加到清单</button>
+            </div>
           </div>
         </div>
       </section>
@@ -231,10 +257,6 @@
             <div class="day-date" style="font-size:27px">我自己的页面</div>
           </div>
           <div class="sec"><div class="profile-card" id="profile-card"></div></div>
-          <div class="sec card-sec acc-gold">
-            <h2 class="sec-title"><span class="sec-ic" aria-hidden="true">📊</span>我的小结</h2>
-            <div class="plan-card" style="padding:6px 14px"><div id="profile-stats"></div></div>
-          </div>
           <div class="sec card-sec acc-orange" id="notify-sec"></div>
           <div class="sec" id="share-sec"></div>
           <div class="sec card-sec acc-blue">
@@ -247,32 +269,39 @@
         </div>
       </section>
 
-      <!-- 底部导航：哪屏都在 -->
-      <nav class="bottom-nav" aria-label="底部导航">
-        <button type="button" id="nav-today" class="on">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
-          今天
-        </button>
-        <button type="button" id="nav-menu">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>
-          菜谱
-        </button>
-        <button type="button" id="nav-buy">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1.2 12a1 1 0 0 1-1 .9H7.2a1 1 0 0 1-1-.9z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/></svg>
-          买菜
-          <span class="nav-badge" id="buy-badge" hidden></span>
-        </button>
-        <button type="button" id="nav-profile">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
-          我的
+      <!-- ============ 回望：一本能左右翻的周刊（2d 简单版） ============ -->
+      <section class="view" id="view-album" aria-label="回望" hidden>
+        <div class="screen-scroll al-scroll">
+          <div id="album-root"></div>
+        </div>
+      </section>
+
+      <!-- 底部导航（2d，照 mock）：首页、回望、菜谱、买菜，右边一个说话按钮。「我的」从首页右上角头像进 -->
+      <nav class="bottom-nav nv2" aria-label="底部导航">
+        <div class="nv-pill">
+          <button type="button" id="nav-today" class="on" aria-current="page">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.2"/></svg>
+            首页
+          </button>
+          <button type="button" id="nav-album">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="6.5" width="14" height="13" rx="3"/><path d="M8 3.5h9.5a3 3 0 0 1 3 3V15M4 16.5l4-3.6 3.2 2.7 2.4-2 3.6 3"/></svg>
+            回望
+          </button>
+          <button type="button" id="nav-menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C10 4.8 7 4.3 3.5 4.8v13.4C7 17.7 10 18.2 12 20c2-1.8 5-2.3 8.5-1.8V4.8C17 4.3 14 4.8 12 6.5zM12 6.5V20"/></svg>
+            菜谱
+          </button>
+          <button type="button" id="nav-buy">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h16l-1.5 9.2a2 2 0 0 1-2 1.8h-9a2 2 0 0 1-2-1.8zM8 9l3-5M16 9l-3-5"/></svg>
+            买菜
+            <span class="nav-badge" id="buy-badge" hidden></span>
+          </button>
+        </div>
+        <!-- 说话：每个人、每一页都在；点了先听，办之前先给你看要做什么 -->
+        <button class="nv-mic" id="voice-fab" type="button" aria-label="说话：说一句话，帮你办" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
         </button>
       </nav>
-
-      <!-- 语音助手：每个人、每一页都在右下角 -->
-      <button class="voice-fab" id="voice-fab" type="button" aria-label="语音助手：说一句话，帮你办" hidden>
-        <span class="vf-mic" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><rect x="17" y="4" width="14" height="24" rx="7" fill="#7a3b12"/><rect x="20.5" y="8" width="3.5" height="10" rx="1.75" fill="#ffd9a8"/><path d="M10 22a14 14 0 0 0 28 0" stroke="#7a3b12" stroke-width="4.5" stroke-linecap="round"/><path d="M24 36v6M16 44h16" stroke="#7a3b12" stroke-width="4.5" stroke-linecap="round"/></svg></span>
-        <span class="vf-label">语音助手</span>
-      </button>
 
       <input type="file" id="photo-file" accept="image/*" hidden />
       <div class="sheet-wrap" id="sheet-wrap">
