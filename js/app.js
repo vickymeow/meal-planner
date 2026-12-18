@@ -422,13 +422,24 @@
     ai("sign", { paths: paths.slice(0, 100) }).then(function (r) {
       var got = r && r.urls || {}, exp = Date.now() + (r && r.ttl ? r.ttl * 1000 : 3 * 3600 * 1000);
       Object.keys(got).forEach(function (p) { signed[p] = { url: got[p], exp: exp }; });
-      if (Object.keys(got).length) renderAll();
+      if (!Object.keys(got).length) return;
+      renderAll();
+      // 开着的单子（做法页）不跟着 renderAll 重画：把里面的菜图换成刚签好的链接
+      document.querySelectorAll(".sheet img.dish-photo[data-dish]").forEach(function (i) {
+        var s = photoSrc(i.getAttribute("data-dish"));
+        if (s && i.getAttribute("src") !== s) i.setAttribute("src", s);
+      });
     }, function () {});
   }
   var SAMPLE_PLATES = { "清蒸鲈鱼": "photos/samples/long-plate.svg", "红烧带鱼": "photos/samples/long-plate.svg", "番茄炒蛋": "photos/samples/handle-pot.svg", "红烧肉": "photos/samples/handle-pot.svg" };
+  // 原片 / 成片（Vicky #140711 第 11 条）：看哪一版存在 photoview:<菜>，跟照片记录分开（照片记录有同步保护，切换不去碰它）。
+  // 原片永远留着（photo 里的 path / src 不会被成片覆盖），切回原片、刷新、换手机都找得回。
+  // 成片：有抠好的图（photo.cutPath）就用它；没有就是原片加外沿淡出（兜底，不叫「抠好了」）。
+  function photoView(name) { var v = S.get("photoview:" + name); return v && v.view === "raw" ? "raw" : "made"; }
   function photoSrc(name) {
     if (ui.samplePlates && SAMPLE_PLATES[name]) return SAMPLE_PLATES[name];
     var p = S.get("photo:" + name);
+    if (p && p.cutPath && photoView(name) !== "raw") { var cu = signedSrc(p.cutPath); if (cu && !failedImg[cu]) return cu; }
     if (p && p.path) { var su = signedSrc(p.path); if (su && !failedImg[su]) return su; }
     if (p && p.src && !failedImg[p.src]) return p.src;
     // App 自带的实拍照片（有授权，作者见「我的」→「图片来源」）
@@ -445,7 +456,7 @@
   function dishMedia(name, cls) {
     var src = photoSrc(name);
     if (!src) return tileHTML(name, cls);
-    return '<img class="dish-photo ' + (cls || "") + '" src="' + esc(src) + '" alt="' + esc(name) + '" loading="lazy" decoding="async" data-dish="' + esc(name) + '" data-cls="' + esc(cls || "") + '">';
+    return '<img class="dish-photo ' + (cls || "") + (photoView(name) === "raw" ? " is-raw" : "") + '" src="' + esc(src) + '" alt="' + esc(name) + '" loading="lazy" decoding="async" data-dish="' + esc(name) + '" data-cls="' + esc(cls || "") + '">';
   }
   // 图片加载失败：换成暖色方块，不留破图
   document.addEventListener("error", function (e) {
@@ -1860,7 +1871,7 @@
     h += '<div class="hm-p">' + noteInboxHTML();
     // 返工⑩「趁热」：今晚的菜都做好了、有照片，最上面整张照片渐隐进纸里；竖排标题垫纯纸色，压在照片上也看得清
     var hot = id === todayIso() && dn.length && dn.every(function (n) { return dinnerDone(id, n); }) ? dn.filter(function (n) { return photoSrc(n); })[0] : null;
-    if (hot) h += '<div class="hm-fade"><button type="button" class="hm-fi" data-act="recipe" data-name="' + attr(hot) + '" aria-label="' + attr(hot) + '"><img src="' + esc(photoSrc(hot)) + '" alt=""></button><h1 class="hm-vt" aria-label="' + attr(homeDayWord(id) + title) + '"><span>' + esc(homeDayWord(id)) + "</span><span>" + esc(title) + "</span></h1></div>";
+    if (hot) h += '<div class="hm-fade"><button type="button" class="hm-fi" data-act="recipe" data-name="' + attr(hot) + '" aria-label="' + attr(hot) + '"><img' + (photoView(hot) === "raw" ? ' class="is-raw"' : "") + ' src="' + esc(photoSrc(hot)) + '" alt=""></button><h1 class="hm-vt" aria-label="' + attr(homeDayWord(id) + title) + '"><span>' + esc(homeDayWord(id)) + "</span><span>" + esc(title) + "</span></h1></div>";
     else h += '<div class="hm-tb n' + Math.min(dn.length, 4) + (dn.length ? "" : " empty") + '"><h1 class="hm-vt" aria-label="' + attr(homeDayWord(id) + title) + '"><span>' + esc(homeDayWord(id)) + "</span><span>" + esc(title) + "</span></h1>" +
       // 盘子包在 .hm-tbi 里：短屏整块按比例缩小（标题不缩），菜名和「做好了」留在首屏（Codex #140808 ①）
       '<div class="hm-tbi">' + (dn.length ? dn.slice(0, 4).map(function (n, k) { return '<button type="button" class="hm-plate p' + k + '" data-act="recipe" data-name="' + attr(n) + '" aria-label="' + attr(n) + '">' + dishMedia(n, "hm-pl") + "</button>"; }).join("") : EMPTY_PLATE) + "</div></div>";
@@ -2242,6 +2253,17 @@
     // AI 画：没照片、有照片（自带的、自己拍的）、已经是 AI 图都能点；画好之前原来的照片不动
     row2.appendChild(btn("mini-btn", drawing[name] ? "正在画…" : ph && ph.src && ph.ai ? "AI 再换一张" : "AI 画一张", function () { aiDrawPhoto(name); }));
     if (ph && ph.src && !ph.ai) row2.appendChild(btn("mini-btn", "用回默认图", function () { S.del("photo:" + name); openRecipe(name); }));
+    // 原片 / 成片切换：有照片才出；只改 photoview:<菜>，照片本身不动
+    if (photoSrc(name)) {
+      var raw = photoView(name) === "raw";
+      var vb = btn("mini-btn rec-view", raw ? "看成片" : "看原片", function () {
+        S.put("photoview:" + name, { view: raw ? "made" : "raw", t: Date.now() });
+        toast(raw ? "换回成片了" : "现在看的是原片，随时能换回成片");
+        openRecipe(name);
+      });
+      vb.setAttribute("aria-pressed", String(raw));
+      row2.appendChild(vb);
+    }
     // 返工⑤：「删掉」从菜谱格子挪到做法页里
     if (d) row2.appendChild(btn("mini-btn danger rec-del", "从菜谱删掉", function () { deleteDish(name); closeSheet(); }, "从菜谱删掉" + name));
     sheet.appendChild(row2);

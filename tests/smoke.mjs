@@ -1586,6 +1586,38 @@ check("取标记：出错、空串、null、不是字符串都不放行（mp-ai 
   check("mp-ai：先取标记、取不到回 503 marker_failed，都在开始画之前；正式版 TEST_MODE = false", iMk > 0 && iFail > iMk && iGen > iFail && /const TEST_MODE = false;/.test(src) && !/mp_photo_marker"/.test(src));
 }
 check("取标记：正常拿到 'none' / 'del:…' / 版本号才放行", (await Promise.all([{ data: "none" }, { data: "del:legacy" }, { data: "2026-12-18T00:00:00.000001Z" }].map(mkCase))).every((x) => x === "ok"));
+// —— 原片 / 成片（Vicky #140711 第 11 条）：切换只写 photoview:<菜>，照片记录不动；刷新、换手机都在 ——
+await C.evaluate(() => { document.querySelector("#sheet-wrap")?.classList.remove("open"); MPStore.put("photo:红烧带鱼", { path: "f0123456789abcdef01234567/raw-fish.jpg", ai: false, t: Date.now() }); });
+await syncBoth(C, M);
+const rawRec0 = JSON.stringify((db.get("photo:红烧带鱼") || {}).data);
+const openFish = async (p) => {
+  await p.click("#nav-menu"); await p.waitForTimeout(150);
+  await p.locator("#menu-tabs button", { hasText: "晚饭" }).click();
+  await p.locator("#menu-list .menu-row", { hasText: "红烧带鱼" }).first().click(); await p.waitForTimeout(200);
+  if (!(await p.locator(".sheet .rec-grid").isVisible())) await p.locator(".sheet .rec-more").click();
+  await p.waitForTimeout(100);
+};
+await openFish(C);
+check("原片 / 成片：有照片时「更多」里有「看原片」", await C.locator(".sheet .rec-view", { hasText: "看原片" }).isVisible());
+check("原片 / 成片：默认是成片（照片外沿淡出）", await C.evaluate(() => { const i = document.querySelector(".sheet .ing-head img.dish-photo"); return !!i && !i.classList.contains("is-raw"); }));
+await C.locator(".sheet .rec-view").click(); await C.waitForTimeout(200);
+check("原片 / 成片：点「看原片」后整张原样放，不淡边", await C.evaluate(() => { const i = document.querySelector(".sheet .ing-head img.dish-photo"); if (!i || !i.classList.contains("is-raw")) return false; const s = getComputedStyle(i); return !/gradient/.test(s.maskImage || s.webkitMaskImage || ""); }));
+check("原片 / 成片：按钮换成「看成片」", await C.locator(".sheet .rec-view", { hasText: "看成片" }).isVisible());
+check("原片 / 成片：切换只写 photoview，照片记录一字没变", (db.get("photoview:红烧带鱼") || { data: {} }).data.view === "raw" && JSON.stringify((db.get("photo:红烧带鱼") || {}).data) === rawRec0);
+await syncBoth(C, M);
+await C.reload(); await C.waitForTimeout(600);
+check("原片 / 成片：刷新后还是原片，原图还在", await C.evaluate(() => { const v = MPStore.get("photoview:红烧带鱼"), p = MPStore.get("photo:红烧带鱼") || {}; return v && v.view === "raw" && p.path === "f0123456789abcdef01234567/raw-fish.jpg"; }));
+check("原片 / 成片：另一部手机同步后也看原片", await M.evaluate(() => (MPStore.get("photoview:红烧带鱼") || {}).view === "raw"));
+// 有抠好的图（cutPath）：成片用它，原片用原图
+await C.evaluate(() => MPStore.put("photo:红烧带鱼", Object.assign({}, MPStore.get("photo:红烧带鱼"), { cutPath: "f0123456789abcdef01234567/cut-fish.png" })));
+await openFish(C);
+const srcRaw = await C.evaluate(() => document.querySelector(".sheet .ing-head img.dish-photo")?.getAttribute("src") || "");
+await C.locator(".sheet .rec-view").click(); await C.waitForTimeout(300);
+const srcMade = await C.evaluate(() => document.querySelector(".sheet .ing-head img.dish-photo")?.getAttribute("src") || "");
+check("原片 / 成片：有抠好的图时，原片显示原图、成片显示抠好的", /raw-fish\.jpg$/.test(srcRaw) && /cut-fish\.png$/.test(srcMade), srcRaw.slice(-30) + " / " + srcMade.slice(-30));
+check("原片 / 成片：切回成片后原图路径还在记录里", await C.evaluate(() => (MPStore.get("photo:红烧带鱼") || {}).path === "f0123456789abcdef01234567/raw-fish.jpg"));
+await C.evaluate(() => { document.querySelector("#sheet-wrap")?.classList.remove("open"); MPStore.del("photo:红烧带鱼"); MPStore.del("photoview:红烧带鱼"); });
+await syncBoth(C, M);
 check("妈妈手机没有脚本报错", mom.errors.length === 0, mom.errors.join(" | "));
 // 「生成期间手动加图」那条故意让服务端回 409 stale，浏览器会记一条加载失败，这一条不算脚本报错（只排除一条）
 const chenErrs = chen.errors.slice(); const i409 = chenErrs.findIndex((e) => /409 \(Conflict\)/.test(e)); if (i409 !== -1) chenErrs.splice(i409, 1);

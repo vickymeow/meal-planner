@@ -220,3 +220,10 @@
 .sheet .g-day-btn.on .t-sub { color: #fffaf0 !important; }
 .sheet .sheet-cta { background: var(--u-ac) !important; color: #fffaf0 !important; border: 0 !important; box-shadow: none !important; border-radius: 24px !important; }
 .sheet .mini-btn { background: var(--u-paper) !important; border: 1px solid var(--u-line) !important; box-shadow: none !important; color: var(--u-ac) !important; border-radius: 18px !important; }
+
+/* 原片 / 成片（Vicky #140711 第 11 条）：看原片时整张照片原样放，不淡边、不裁圆，四角小圆角 */
+img.dish-photo.is-raw, .hm-fade .hm-fi img.is-raw {
+  -webkit-mask-image: none !important; mask-image: none !important;
+  border-radius: 6px !important; object-fit: contain !important; filter: none !important;
+}
+.sheet .rec-view[aria-pressed="true"] { background: var(--u-ac) !important; color: #fffaf0 !important; border-color: var(--u-ac) !important; }
