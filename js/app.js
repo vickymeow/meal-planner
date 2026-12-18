@@ -1721,6 +1721,122 @@
     h += mom ? '<button type="button" class="hm-b" data-act="menu">翻翻菜谱</button>' : '<button type="button" class="hm-b" data-act="order">添一道想吃的</button>';
     return h;
   }
+  // =====================================================================
+  //  书签和信笺（返工⑦，照第二版 mock）：家里人在自己手机上说一句，孩子替他写给做饭的姥姥，夹进那顿饭里。
+  //  原话转述一字不添：只把称呼里的「妈妈」换成「姥姥」，句末补标点。谁在自己手机上写就是谁说的。
+  //  画先用现成的简笔画；孩子真画的画、录音要存照片存储，等存储改私有上线后再开（小管家 #140779）。
+  //  孩子的名字不进仓库：存在家里的同步库 meta:child.name，没有就叫「小宝」。
+  // =====================================================================
+  function childName() { var m = S.get("meta:child"); return (m && m.name) || "小宝"; }
+  var RELN = { vicky: "妈妈", chen: "爸爸", dad: "姥爷", mom: "姥姥" }; // 从孩子这边叫
+  function noteLine(x) {
+    if (x.preset) return x.text;
+    var t = String(x.text || "").trim().replace(/妈妈/g, "姥姥");
+    return (x.by === "mom" ? "" : "姥姥，") + (RELN[x.by] || "") + (t.indexOf("我") !== -1 ? "说：" : "说") + t + (/[。！？!?~～…]$/.test(t) ? "" : "。");
+  }
+  function notesFor(name, date) { return S.list("note:").map(function (x) { return Object.assign({ id: x.id }, x.data); }).filter(function (x) { return (!name || x.dish === name) && (!date || x.date === date); }).sort(function (a, b) { return (a.t || 0) - (b.t || 0); }); }
+  function unreadNotes() { return notesFor().filter(function (x) { return !x.ok; }); }
+  function drawKey(t) { return /小红花/.test(t) ? "fl" : /谢|辛苦|爱/.test(t) ? "g6" : /小时候|早上|早饭/.test(t) ? "g3" : /焦|饼|蛋/.test(t) ? "g2" : /拌饭|米饭|下饭/.test(t) ? "g4" : /汤|碗|鲜|藕/.test(t) ? "g1" : "g5"; }
+  // 现成的简笔画（照 mock 的 DO：一个圈、两个点、一个笑；手脚一根线）
+  var DOO = (function () {
+    var K = "#4a3325", R = "#e8563a", Y = "#f0a11e", B = "#3f8fd0", G = "#5a9a3a";
+    function l(d, c) { return '<path d="' + d + '"' + (c ? ' stroke="' + c + '"' : "") + "/>"; }
+    function o(x, y, r, c) { return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '"' + (c ? ' stroke="' + c + '"' : "") + "/>"; }
+    function dot(x, y) { return '<path d="M' + x + " " + y + 'v.1" stroke-width="5.5"/>'; }
+    function hd(x, y, k) { return o(x, y, 23) + dot(x - 8, y - 2) + dot(x + 8, y - 2) + l("M" + (x - 7) + " " + (y + 8) + "q7 7 14 0") + (k === "q" ? l("M" + (x - 22) + " " + (y - 8) + "q-13-5-15 9M" + (x + 22) + " " + (y - 8) + "q13-5 15 9") : k === "l" ? o(x, y - 31, 8) : l("M" + (x - 7) + " " + (y - 23) + "l-3-9M" + x + " " + (y - 24) + "v-10M" + (x + 7) + " " + (y - 23) + "l3-9")); }
+    function bd(x, y, c, a, w) { return (w ? l("M" + x + " " + (y + 23) + "v42") : l("M" + x + " " + (y + 23) + "l-20 44h40z", c)) + l(w ? "M" + x + " " + (y + 65) + "l-12 26M" + x + " " + (y + 65) + "l12 26" : "M" + (x - 8) + " " + (y + 67) + "v24M" + (x + 8) + " " + (y + 67) + "v24") + l(a); }
+    function ht(x, y, s) { return '<g transform="translate(' + x + " " + y + ") scale(" + (s || 1) + ')">' + l("M0 14C-20-1-11-17 0-6 11-17 20-1 0 14z", R) + "</g>"; }
+    function bowl(x, y, c) { return l("M" + (x - 25) + " " + y + "h50q-3 24-25 24t-25-24z", c); }
+    function st(x, y) { return l("M" + (x - 9) + " " + y + "q-5-6 0-11t0-11M" + (x + 9) + " " + y + "q-5-6 0-11t0-11", "#b79b80"); }
+    function fw(x, y, s) { return '<g transform="translate(' + x + " " + y + ") scale(" + s + ')">' + l("M0 14v46M0 44q14 0 17-13-15-1-17 13", G) + [0, 72, 144, 216, 288].map(function (a) { return '<circle cy="-15" r="8.5" stroke="' + R + '" transform="rotate(' + a + ')"/>'; }).join("") + o(0, 0, 7, Y) + "</g>"; }
+    function sv(s, t) { return '<svg class="doo" viewBox="0 0 200 160" role="img" aria-label="' + t + '"><g fill="none" stroke="' + K + '" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">' + s + "</g></svg>"; }
+    return {
+      g1: sv(hd(100, 40, "q") + bd(100, 40, Y, "M91 72 68 84M109 72l23 12") + '<g fill="#fffbf1">' + bowl(100, 86, B) + "</g>" + st(152, 74) + st(48, 74), "端着一碗汤"),
+      g2: sv(hd(62, 46, "q") + bd(62, 46, Y, "M54 78 36 94M70 78l26 2") + o(142, 82, 30, Y) + dot(133, 78) + dot(151, 78) + l("M133 90q9 8 18 0") + l("M100 118q42 16 84 0", B) + l("M124 64l5 4M158 66l5-4M166 92l5 2M116 90l4 2", G), "和一张大蛋饼"),
+      g3: sv(o(44, 42, 17, Y) + l("M44 14V8M44 76v-6M16 42h-6M78 42h-6M24 22l-4-4M64 22l4-4M24 62l-4 4M64 62l4 4", Y) + hd(130, 50, "q") + bd(130, 50, R, "M122 82 98 66M138 82l24-16"), "太阳出来了，说早上好"),
+      g4: sv(hd(84, 50, "y") + bd(84, 50, "", "M84 84l-24 10M84 84l34 6", 1) + bowl(140, 92, B) + l("M117 91q4-20 23-20t23 20") + l("M150 66l18-30M158 69l18-28", R), "姥爷和一大碗米饭"),
+      g5: sv(hd(100, 50, "q") + bd(100, 50, Y, "M92 82 64 58M108 82l28-24") + ht(48, 46, 1) + ht(152, 46, 1), "举着两颗爱心"),
+      g6: sv(hd(54, 62, "q") + bd(54, 62, Y, "M46 92 28 106M62 92l38 14") + hd(144, 56, "l") + bd(144, 56, B, "M136 88l-36 18M152 88l20 14") + ht(100, 34, 1.1), "和姥姥手拉手"),
+      fl: sv(hd(62, 52, "q") + bd(62, 52, Y, "M54 84 36 100M70 84l70 8") + fw(142, 50, 1.3), "送你一朵小红花")
+    };
+  })();
+  var DOO_KEYS = ["g1", "g2", "g3", "g4", "g5", "g6", "fl"];
+  // 一张信笺：画、原话、落款（哪顿饭、哪天、谁写的）
+  function paperHTML(x) {
+    var di = dayInfo(x.date);
+    return '<article class="bm-paper"><div class="bm-dd">' + (DOO[x.g] || DOO.g5) + '</div><p class="bm-ht">' + esc(noteLine(x)) + "</p>" +
+      "<footer><span>" + esc(x.dish) + "<br>" + esc(di.md) + "</span><b>" + esc(x.preset ? childName() + "替" + (RELN[x.by] || "") + "写" : childName() + " 写") + "</b></footer></article>";
+  }
+  function presetLines(name) {
+    return (isNewDish(name) ? ["今天又辛苦姥姥做新菜啦！"] : []).concat([name + "很好吃，送给姥姥一朵小红花。", name + "，下次还要！", "姥姥做的饭，我吃光光啦！", "姥姥辛苦啦，今天早点睡。"]);
+  }
+  var noteDraft = null;
+  function openNoteWrite(name, date) {
+    if (!noteDraft || noteDraft.dish !== name || noteDraft.date !== date) noteDraft = { dish: name, date: date, text: "", preset: false, g: "g5", by: ui.me };
+    sheet.innerHTML = "<h3>夹一枚书签</h3>" + '<p class="sheet-sub">你说，' + esc(childName()) + "写</p>";
+    var ta = el("textarea", "add-input bm-ta"); ta.rows = 2; ta.maxLength = 80; ta.placeholder = "今天的饭很好吃……"; ta.setAttribute("aria-label", "你想说的话"); ta.id = "bm-text";
+    ta.value = noteDraft.preset ? "" : noteDraft.text;
+    sheet.appendChild(ta);
+    sheet.appendChild(el("p", "bm-who", esc(pname(ui.me)) + "说的"));
+    sheet.appendChild(btn("sheet-cta", "写好了", function () {
+      var t = trim(ta.value);
+      if (!t) { toast("先写一句"); ta.focus(); return; }
+      noteDraft.text = t; noteDraft.preset = false; noteDraft.g = drawKey(t); openNotePreview();
+    }));
+    sheet.appendChild(el("h4", null, "或者，挑一句"));
+    var fx = el("div", "bm-fx");
+    presetLines(name).forEach(function (t) { fx.appendChild(btn("bm-fxb", t, function () { noteDraft.text = t; noteDraft.preset = true; noteDraft.g = drawKey(t); openNotePreview(); })); });
+    sheet.appendChild(fx);
+    sheet.appendChild(closeBtn("先不夹了"));
+    openSheet();
+  }
+  function openNotePreview() {
+    var x = noteDraft;
+    sheet.innerHTML = '<div class="bm-pv">' + paperHTML(x) + "</div>";
+    var op = el("div", "bm-op");
+    op.appendChild(btn("mini-btn", "换一张画", function () { x.g = DOO_KEYS[(DOO_KEYS.indexOf(x.g) + 1) % DOO_KEYS.length]; openNotePreview(); }));
+    op.appendChild(el("span", "bm-later", "真画的画、录一段声音：等照片存储改好再开"));
+    sheet.appendChild(op);
+    sheet.appendChild(btn("sheet-cta bm-ok", "夹进这一页", function () {
+      S.put("note:" + Date.now() + "-" + rnd(), { dish: x.dish, date: x.date, by: ui.me, text: x.text, preset: !!x.preset, g: x.g, ok: false, t: Date.now() });
+      log("夹了一枚书签：" + x.dish);
+      noteDraft = null; closeSheet(); toast("书签夹好了");
+    }));
+    sheet.appendChild(btn("sheet-close", "回去改", function () { openNoteWrite(x.dish, x.date); }));
+    openSheet();
+  }
+  // 读书签：一枚一枚翻；妈妈读到最后一枚「收好」（家里人那边会知道）
+  function openNoteReader(list) {
+    if (!list.length) return;
+    var k = 0;
+    function show() {
+      var x = list[k], last = k === list.length - 1, unread = isMom() && list.some(function (y) { return !y.ok; });
+      sheet.innerHTML = '<div class="bm-pv">' + paperHTML(x) + "</div>" + (list.length > 1 ? '<p class="bm-lc">' + cnNum(k + 1) + " / " + cnNum(list.length) + "</p>" : "");
+      if (!last) sheet.appendChild(btn("sheet-cta", "下一枚", function () { k++; show(); }));
+      else if (unread) sheet.appendChild(btn("sheet-cta bm-take", "收好", function () {
+        var ops = list.filter(function (y) { return !y.ok; }).map(function (y) { var d = Object.assign({}, y); delete d.id; d.ok = true; return { id: y.id, data: d }; });
+        S.putMany(ops);
+        var who = list.map(function (y) { return pname(y.by); }).filter(function (v, i, a) { return a.indexOf(v) === i; });
+        log("收好了" + who.join("、") + "的书签");
+        closeSheet(); toast("收好了，" + who.join("、") + "会知道");
+      }));
+      sheet.appendChild(closeBtn(last ? "夹回去" : "先不看了"));
+      openSheet();
+    }
+    show();
+  }
+  function noteInboxHTML() {
+    var a = isMom() ? unreadNotes() : [];
+    if (!a.length) return "";
+    var who = a.map(function (x) { return RELN[x.by] || pname(x.by); }).filter(function (v, i, arr) { return arr.indexOf(v) === i; });
+    return '<button type="button" class="bm-ib" data-act="bminbox"><span><b>' + esc(childName()) + "夹了" + cnCount(a.length) + "枚书签</b>" + esc(who.join("、")) + "的话，写在里面</span><i aria-hidden=\"true\">›</i></button>";
+  }
+  function notePeekHTML(name, date) {
+    var a = notesFor(name, date);
+    if (!a.length) return "";
+    return '<button type="button" class="bm-pk" data-act="bmread" data-name="' + attr(name) + '"><b>' + esc(childName()) + "夹了" + cnCount(a.length) + "枚书签</b><i>抽出来看看</i></button>";
+  }
+
   function renderHome() {
     var root = $("home-root"); if (!root || !ui.me) return;
     var ds = days();
@@ -1736,7 +1852,7 @@
       return '<button type="button" role="tab" data-act="day" data-id="' + x + '" aria-selected="' + (x === id) + '"' + (x === id ? ' class="on"' : "") + ' aria-label="' + attr(dayName(x) + " " + di.md + di.weekday) + '">' + esc(dayName(x)) + "</button>";
     }).join("") + '</div><button type="button" class="hm-me" data-act="me" aria-label="' + attr(me.name) + '，我的页面">' + avatarHTML(me) + "</button></div>";
     var title = homeTitle(id);
-    h += '<div class="hm-p">';
+    h += '<div class="hm-p">' + noteInboxHTML();
     // 返工⑩「趁热」：今晚的菜都做好了、有照片，最上面整张照片渐隐进纸里；竖排标题垫纯纸色，压在照片上也看得清
     var hot = id === todayIso() && dn.length && dn.every(function (n) { return dinnerDone(id, n); }) ? dn.filter(function (n) { return photoSrc(n); })[0] : null;
     if (hot) h += '<div class="hm-fade"><button type="button" class="hm-fi" data-act="recipe" data-name="' + attr(hot) + '" aria-label="' + attr(hot) + '"><img src="' + esc(photoSrc(hot)) + '" alt=""></button><h1 class="hm-vt" aria-label="' + attr(homeDayWord(id) + title) + '"><span>' + esc(homeDayWord(id)) + "</span><span>" + esc(title) + "</span></h1></div>";
@@ -1759,7 +1875,9 @@
         var acts = mom && !done ? '<div class="hm-acts">' + (id === todayIso() ? '<button type="button" class="hm-go" data-act="done" data-name="' + attr(n) + '">做好了</button>' : "") +
           '<button type="button" class="hm-lk" data-act="swap" data-i="' + k + '">换一道</button><button type="button" class="hm-lk dim" data-act="drop" data-name="' + attr(n) + '">不要了</button></div>' : "";
         return "<li" + (done ? ' class="done"' : "") + '><button type="button" class="hm-dish" data-act="recipe" data-name="' + attr(n) + '"><i>' + cnNum(k + 1) + "</i><span><b>" + esc(n) + "</b>" +
-          (done ? '<em class="hm-st">做好了</em>' : isNewDish(n) ? '<em class="hm-st">初尝</em>' : "") + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</span></button>" + acts + "</li>";
+          (done ? '<em class="hm-st">做好了</em>' : isNewDish(n) ? '<em class="hm-st">初尝</em>' : "") + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</span></button>" + acts +
+          // 书签：今天这顿，家里人可以夹一枚；夹了的谁都能抽出来看
+          (!mom && id === todayIso() ? '<button type="button" class="bm-sb" data-act="bmnote" data-name="' + attr(n) + '">夹一枚书签</button>' : "") + notePeekHTML(n, id) + "</li>";
       }).join("") + "</ol>";
     }
     // 照 mock：今晚的都做好了（趁热）就只看菜，不再摆备菜、谁来吃、早点、心愿
@@ -1824,6 +1942,9 @@
       case "day": homeSetDay(b.getAttribute("data-id")); break;
       case "me": showView("profile"); renderProfile(); break;
       case "recipe": openRecipe(name); break;
+      case "bmnote": openNoteWrite(name, id); break;
+      case "bmread": openNoteReader(notesFor(name, id)); break;
+      case "bminbox": openNoteReader(unreadNotes()); break;
       case "toprep": var pr = $("hm-prep"); if (pr) pr.scrollIntoView({ behavior: "smooth", block: "start" }); break;
       case "done": finishDish(id, "dn:" + name, name); break;
       case "donetd": finishDish(todayIso(), "dn:" + name, name); break;

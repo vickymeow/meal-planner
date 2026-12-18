@@ -1229,6 +1229,34 @@ check("返工⑥：选「改为 1 盒」只剩一条 1 盒，在 Costco", milk.l
 check("返工⑥：输入框和语音按钮叫「要买的东西」", (await M.locator("#costco-name").getAttribute("aria-label")) === "要买的东西" && /^说话输入要买的东西$/.test(await M.locator("#costco-voice").getAttribute("aria-label")));
 check("返工⑥：「换店」改到别的店", await M.evaluate(() => MPStore.list("co:").filter((x) => x.data.name === "电池").map((x) => x.data.store).join()) === "Safeway");
 
+// —— 返工⑦：书签和信笺 ——
+const bmDay = await M.evaluate(() => { const t = new Date(), d = t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); const old = MPStore.get("dinner:" + d); MPStore.put("dinner:" + d, { dishes: ["红烧肉"] }); return { d, old }; });
+await syncBoth(M, C);
+await C.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+await C.click("#nav-today"); await C.waitForTimeout(150);
+await C.locator("#home-root .hm-days button").nth(0).click(); await C.waitForTimeout(150);
+const sbBtn = C.locator('#home-root .bm-sb[data-name="红烧肉"]');
+check("书签：家里人今天这顿有「夹一枚书签」", await sbBtn.isVisible());
+await sbBtn.click(); await C.waitForTimeout(150);
+const bmSheet = await C.locator(".sheet").innerText();
+check("书签：写的单子「你说，小宝写」，有现成句子", /夹一枚书签/.test(bmSheet) && /你说，小宝写/.test(bmSheet) && /红烧肉，下次还要/.test(bmSheet) && /小陈说的/.test(bmSheet));
+await C.fill("#bm-text", "妈妈今天的肉真香");
+await C.locator(".sheet .sheet-cta", { hasText: "写好了" }).click(); await C.waitForTimeout(150);
+check("书签：原话转述，「妈妈」换成「姥姥」，补句号，写清谁说的", /姥姥，爸爸说姥姥今天的肉真香。/.test(await C.locator(".sheet .bm-ht").innerText()), await C.locator(".sheet .bm-ht").innerText());
+check("书签：有一张简笔画", (await C.locator(".sheet .bm-dd svg.doo").count()) === 1);
+await C.locator(".sheet .bm-ok").click(); await C.waitForTimeout(150);
+await syncBoth(C, M);
+await M.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+await M.click("#nav-today"); await M.waitForTimeout(150);
+await M.locator("#home-root .hm-days button").nth(0).click(); await M.waitForTimeout(150);
+check("书签：妈妈首页有收件箱「小宝夹了一枚书签 / 爸爸的话」", /小宝夹了一枚书签/.test(await M.locator("#home-root .bm-ib").innerText()) && /爸爸的话/.test(await M.locator("#home-root .bm-ib").innerText()));
+check("书签：那道菜下面能抽出来看", await M.locator('#home-root .bm-pk[data-name="红烧肉"]').isVisible());
+await M.locator("#home-root .bm-ib").click(); await M.waitForTimeout(150);
+check("书签：信笺写着原话", /姥姥，爸爸说姥姥今天的肉真香。/.test(await M.locator(".sheet .bm-ht").innerText()) && /小宝 写/.test(await M.locator(".sheet .bm-paper footer").innerText()));
+await M.screenshot({ path: `${SHOTS}/28-bookmark.png` });
+await M.locator(".sheet .bm-take").click(); await M.waitForTimeout(150);
+check("书签：妈妈点「收好」，收件箱没了，记录标已读", !(await M.locator("#home-root .bm-ib").count()) && await M.evaluate(() => MPStore.list("note:").every((x) => x.data.ok)));
+await M.evaluate(({ d, old }) => { if (old) MPStore.put("dinner:" + d, old); else MPStore.del("dinner:" + d); }, bmDay);
 check("妈妈手机没有脚本报错", mom.errors.length === 0, mom.errors.join(" | "));
 check("小陈手机没有脚本报错", chen.errors.length === 0, chen.errors.join(" | "));
 

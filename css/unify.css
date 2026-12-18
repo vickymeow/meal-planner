@@ -105,6 +105,31 @@
   -webkit-mask-composite: source-in; mask-image: linear-gradient(#000 55%, transparent 100%), linear-gradient(90deg, transparent 0, #000 22%); mask-composite: intersect; }
 .hm-fade .hm-vt { background: #fbf1de; padding: 14px 10px 16px; border-radius: 0 0 6px 0; left: 0 !important; top: 0 !important; text-shadow: none !important; }
 
+/* ---------- 书签和信笺（返工⑦） ---------- */
+.bm-sb, .bm-pk { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; margin: 6px 0 0 34px; padding: 0 14px; border: 1px solid #e6d5b8; border-radius: 20px; background: #fbf3e2; font: 600 15px inherit; font-family: inherit; color: #b8321f; cursor: pointer; }
+.bm-sb::before { content: ""; width: 10px; height: 18px; background: #b8321f; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%); }
+.bm-pk { color: var(--u-ink); }
+.bm-pk i { font-style: normal; font-weight: 400; color: #b8321f; }
+.bm-ib { display: flex; align-items: center; gap: 12px; width: 100%; margin: 6px 0 10px; padding: 12px 14px; border: 0; border-left: 3px solid #b8321f; background: #f5e4c6; text-align: left; font-family: inherit; color: var(--u-ink); cursor: pointer; }
+.bm-ib span { flex: 1; font-size: 15px; color: var(--u-mut); line-height: 1.4; }
+.bm-ib b { display: block; font: 700 19px/1.3 var(--u-serif); color: var(--u-ink); }
+.bm-ib i { font-style: normal; color: #b8321f; font-size: 22px; }
+.bm-paper { position: relative; margin: 4px auto 10px; max-width: 340px; padding: 22px 24px 18px; background: #fffaf0; border-radius: 4px; box-shadow: 0 8px 24px #5a3a1a26, inset 0 0 0 1px #efe2c6;
+  background-image: repeating-linear-gradient(transparent 0 33px, #e9dcc0 33px 34px); }
+.bm-paper::before { content: ""; position: absolute; left: 50%; top: -6px; width: 14px; height: 34px; margin-left: -7px; background: #b8321f; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%); }
+.bm-dd { height: 150px; display: flex; justify-content: center; }
+.bm-dd .doo { height: 100%; width: auto; }
+.bm-ht { font: 400 21px/34px var(--u-serif); color: #4a2f1a; margin: 8px 0 12px; white-space: pre-wrap; }
+.bm-paper footer { display: flex; justify-content: space-between; align-items: flex-end; font-size: 13px; color: var(--u-mut); line-height: 1.5; }
+.bm-paper footer b { font: 400 18px var(--u-serif); color: #c4432c; }
+.bm-ta { width: 100%; min-height: 72px; font-size: 18px !important; }
+.bm-who { text-align: right; color: var(--u-mut); font-size: 14px; margin: 4px 0 10px; }
+.bm-fx { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.bm-fxb { text-align: left; min-height: 48px; padding: 10px 14px; border: 1px solid #e6d5b8; border-radius: 14px; background: #fbf3e2; font: 400 17px/1.4 var(--u-serif); color: var(--u-ink); cursor: pointer; }
+.bm-op { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 10px; }
+.bm-later { font-size: 13px; color: var(--u-mut); }
+.bm-lc { text-align: center; color: var(--u-mut); margin: 0 0 10px; }
+
 /* 首页日期后面的农历（返工⑨，照 mock 的 .lu） */
 .hm-su .hm-lu { margin-left: 10px; font-size: 15px; color: var(--u-mut); letter-spacing: .06em; }
 
