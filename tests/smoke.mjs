@@ -507,6 +507,15 @@ const cvOk = await M.evaluate(() => { const t = document.querySelector("#album-m
 check("2d：小屏封面右边那句字不被照片压住", cvOk);
 await M.screenshot({ path: `${SHOTS}/23-album-small.png` });
 await M.setViewportSize(vp0); await M.click("#nav-today"); await M.waitForTimeout(100);
+// 小管家 #140272 ③：没家庭密钥（顶上提示占两行）+ 375×667，回望页码也能滚到底栏上方
+const nk = await (await browser.newContext({ ...devices["iPhone 13"], viewport: { width: 375, height: 667 } })).newPage();
+await nk.goto(`${BASE}/?me=mom`); await nk.waitForTimeout(500);
+await nk.click("#nav-album"); await nk.waitForTimeout(200);
+const nkBar = await nk.locator("#sync-bar").boundingBox();
+await nk.evaluate(() => { const s = document.querySelector("#view-album .screen-scroll"); s.scrollTop = s.scrollHeight; }); await nk.waitForTimeout(150);
+const nkPn = await nk.locator("#album-pn").boundingBox(), nkNav = await nk.locator(".bottom-nav .nv-pill").boundingBox();
+check("没密钥、提示两行、小屏：回望页码能滚到底栏上方", !!nkBar && nkBar.height > 30 && nkPn.y + nkPn.height <= nkNav.y + 1, "提示高 " + Math.round(nkBar?.height || 0));
+await nk.context().close();
 
 // 6. 买菜：「自己加的」默认折起；Weee 按钮 44px、16.5px、橙色
 await M.click("#nav-buy");
