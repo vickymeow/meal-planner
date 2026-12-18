@@ -60,18 +60,27 @@ console.log(JSON.stringify({ ev: "mp-req", fn: "mp-import", task: "import", cap:
 **规则**（小管家 #141964、#141986、#141995、#142020）：服务器给 `photo:*` 的内容打内容版本 `_ver`，跟拉取用的 `updated_at` 分开。库里 `path` 有值（空串、null 不算）时：
 - 库里有 `_ver`：不管带不带 `path`，都要 `base` 正好等于当前 `_ver` 才写。没带 `base`（旧页面）、对不上（离线排队的过期 src 或过期 path），一律不覆盖，只刷新 `updated_at`。
 - 库里还没 `_ver`（补字段前的老记录）：`path` 非空的照常写，`path` 为空的不覆盖。
-- 删除照常。
-- 服务端（`mp-ai` 画图、`mp-import` 导入）写新图走 `mp_push_server`：只给 `service_role`，不看 `base`，客户端调不到。正式库还没这个函数时，退回 `mp_push`（`_shared/write-switch.js` 的 `pushServer`）。
-- **画图结果迟到**（小管家 #142024，照 Codex #142021）：
-  - `mp-ai` 开始画之前，用 `mp_photo_marker` 记下这道菜照片现在的标记：没图记 `none`；有图记 `_ver`，老记录记 `at:<updated_at>`。
+- 删除照常，**删除也打 `_ver`**（小管家 #142110 ①）：删掉的 `photo:*` 记录 data 里也带新的 `_ver`。
+- **一批里同一个 id 出现两次：整批拒**（小管家 #142107），`mp_push`、`mp_push_server` 和测试副本都一样。不去重，也不挑一条写。
+- **物理删除**（小管家 #142107）：正式代码里没有任何地方 `delete from mp_items`，删除都是写 `deleted = true`。所以一条记录不会因为整行消失又变回 `none`。（`mp-notify` 只删推送订阅 `mp_push_subs`；客户端只在本机清掉旧的删除标记，不动库。）
+- 服务端（`mp-ai` 画图、`mp-import` 导入）写新图走 `mp_push_server`：只给 `service_role`，不看 `base`，客户端调不到。正式库还没这个函数时，**只有不带 `expect` 的写入**（导入、photojob）才退回 `mp_push`；带 `expect` 的（画图结果）报错，不退回（`mp_push` 不比对标记，退回就等于无条件写）。
+- **画图结果迟到**（小管家 #142024、#142110，照 Codex #142021）：
+  - `mp-ai` 开始画之前，用 `mp_photo_marker` 记下这道菜照片现在的标记，三种：
+    - `none`：没有这一条，或者没删但 `path`、`src` 都没值；
+    - `del:<_ver>`：删了。老的删除记录没有 `_ver`，记 `del:legacy`。它只会被新的写入改掉，新的写入一定带新 `_ver`，所以之后任何状态都不会跟它撞上；它也不等于 `none`；
+    - 有图：它的 `_ver`（老记录见下面的 `c:`）。
+  - **取不到标记、拿到空值，`mp-ai` 就不开始画**，回 503 `marker_failed`。不会带空 `expect` 去写。
   - 画好写回时带 `expect`，`mp_push_server` 在同一条语句里比对（先锁住那一行），标记变了就不写。
   - 所以画图期间有人手动换了图，迟到的结果不会盖掉它。
   - 比对在写库那一步做：`insert … on conflict do update … where 标记 = expect`。原来没图（`none`）时两个结果同时写，后到的撞上已有图，不写。
   - 没写成的 id 在返回值 `skipped` 里，`mp-ai` 看到就回手机 409 `stale`（「画的时候照片已经换过了」）。已经传上去的文件先留着，不删。
   - 老记录没 `_ver` 时，标记按内容算（`c:` + md5(path|src)），不用 `updated_at`。因为 `mp_push` 拒写会刷新 `updated_at`，用它的话标记会被旧页面带着变。
-  - 要测（原来有图、原来没图两种起点）：开始画 → 手动换照片 → 等画完 → 库里和刷新后显示的都是手动那张。
-  - **测试副本覆盖不到这项**：`mp-ai` 写结果走的是 `mp_push_server`，不经过 `mp_push_guard_test`。测试环境里没有 `mp_push_server` / `mp_photo_marker` 时，这项标「未测」。
-  - `pushServer` 只在「函数不存在」（`PGRST202` / could not find the function）时才退回 `mp_push`；权限错、参数错照样报错，不悄悄退回。
+  - 没写成的 id 也放进 409 的返回里（`skipped`）。
+  - `pushServer` 只在「函数不存在」（`PGRST202` / could not find the function）时才考虑退回；权限错、参数错照样报错，不悄悄退回。
+  - **测试模式**（小管家 #142103 ②、#142105）：`mp-ai/index.ts` 顶上有 `const TEST_MODE = false;`。部署测试副本 `mp-ai-hotfix` 时改成 `true`：
+    - 取标记用 `mp_photo_marker_test`，写库用 `mp_push_server_test`（只认测试家庭、只给 `service_role`）；
+    - 这两个找不到就报错，**任何情况都不退回** `mp_push`、`mp_push_server`、`mp_photo_marker`，photojob 也一样；
+    - 正式 `mp-ai` 必须是 `false`（smoke 查这一行）。
 
 **前端热修要带上的**：
 - `js/store.js` 整份从 batch2 拿：推送时带 `base`，拉取时记 `sat`，支持换成测试副本推送；
@@ -79,9 +88,10 @@ console.log(JSON.stringify({ ev: "mp-req", fn: "mp-import", task: "import", cap:
 
 **先在测试副本上测，不动正式 `mp_push`**（小管家 #141984）：
 1. 执行 `supabase/migrations/20261218_photo_record_guard_test.sql`：
-   - 新建 `mp_push_guard_test`，和它专用的 `mp_photo_keep_test`、`mp_with_ver_test`（带 `_test`，不碰正式版的同名函数）；
+   - 新建 `mp_push_guard_test`（客户端推送）、`mp_push_server_test`、`mp_photo_marker_test`（服务端用，只给 `service_role`），和它们专用的小函数（都带 `_test`，不碰正式版的同名函数）；
    - 只认测试家庭：`mp_secrets` 的 `shoptest-household` 没有或为空，一律拒；
-   - 规则跟正式版一模一样，正式 `mp_push` 不变。
+   - 规则跟正式版一模一样（删除打 `_ver`、三种标记、重复 id 整批拒），正式函数不变。
+   - 部署 `mp-ai-hotfix`（`TEST_MODE = true`），画图结果迟到那几项在测试家庭里测。
 2. 预览打开时加 `?h=<测试家庭>&pushrpc=guardtest`，这部手机就改用测试副本推送；`?pushrpc=off` 换回来。
 3. 测三件：
    - 旧页面写的 pending 盖不掉 path（用不带 base 的推送模拟）；
@@ -95,19 +105,27 @@ console.log(JSON.stringify({ ev: "mp-req", fn: "mp-import", task: "import", cap:
 
      按代码看：排队那条的 `base` 在编辑时就定了，`pull` 会跳过还在排队的条目，`sync` 先推后拉，所以能保住编辑时的 `base`。smoke 用「页面里只挡 mp_push」模拟过一次，真机离线和关 App 重开要在这里实测。
    - **精度**：拉取后马上手动换照片要能写。`_ver` 是服务器写进 data 的字符串（微秒），手机原样带回去比较，不经过时间换算。
-4. 测完：三个函数一起删（命令在测试 SQL 末尾）。
+   - **画图结果迟到**（走 `mp-ai-hotfix`，测试模式）。每项都看三样：返回、库里、刷新后显示：
+     - 原来有图：开始画 → 手动换照片 → 放行 → 409 `stale`，库里和刷新后都是手动那张；
+     - 原来没图：开始画 → 手动加图 → 放行 → 409 `stale`，库里和刷新后都是手动那张；
+     - **原来没图，两个生成同时开始、一起放行**（Codex #142101）：只有一个成功；另一个回 409 `stale`，`skipped` 里是这道菜；刷新后两部手机都是成功那张；
+     - **原来没图，生成期间先加图又删掉**（小管家 #142110 ④）：放行 → 409 `stale`，刷新后还是没图；
+     - **删了之后重新点生成**（从删除版本开始，期间没人动）：成功写上；
+     - **测试函数不存在**：先不建 `mp_push_server_test` 时点生成，要报错，库里不能有新图（证明没退回正式函数）。
+   - **一批 id 重复**：同一批推两条同 id 的，整批报错，两条（连同批里别的）都不写。
+4. 测完：测试 SQL 建的函数一起删（命令在测试 SQL 末尾，删之前问 Vicky）。
 
 测过了，再由 Vicky 点头执行正式的 `supabase/migrations/20261218_photo_record_guard.sql`。
 
 ### 补 _ver（改正式库存量数据，单独问 Vicky）
 
 - **改哪些**：正式库里**所有家庭**没删、`path` 是非空字符串、还没有 `_ver` 的 `photo:*`。每家都要补，是有意的。
-- **执行前先数**：先跑下面这句，按家庭分组拿条数，交给小管家去问 Vicky。家庭只看前 6 位，不贴完整密钥：
+- **执行前先数**：先跑下面这句，按家庭分组拿条数，交给小管家去问 Vicky。**输出里只有编号和条数，不出现密钥的任何一段**（小管家 #142103 ①）：
 
   ```sql
-  select left(household, 6) as 家庭, count(*) as 条数 from public.mp_items
+  select '家庭' || dense_rank() over (order by household) as 家庭, count(*) as 条数 from public.mp_items
    where id like 'photo:%' and not deleted and coalesce(data->>'path','') <> '' and coalesce(data->>'_ver','') = ''
-   group by 1 order by 2 desc;
+   group by household order by 2 desc;
   ```
 
 - **只有 src 的旧图不补**：它们在 PHOTOS-PRIVATE.md 第 3 步挪成 `path`。挪的时候要**用 `mp_push_server` 写**（服务端函数，service_role），写进去会自动打上 `_ver`。不要直接 update 表，也不要用 `mp_push`：`mp_push` 会被保护规则挡住，也打不上服务端的 `_ver`。
