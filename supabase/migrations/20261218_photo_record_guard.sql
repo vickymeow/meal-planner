@@ -62,7 +62,23 @@ begin
   return json_build_object('ok', true, 'now', clock_timestamp());
 end; $$;
 
--- 服务端用（mp-ai、mp-import，service_role）：不看 base，照常打 _ver
+-- 照片现在的标记（小管家 #142024，照 Codex #142021）：mp-ai 开始画图时记下来，画好写回时比对。
+--   没图（没有这一条、删了、path 和 src 都没值）= 'none'；有图 = 它的 _ver，老记录没 _ver 就用 'at:' || updated_at。
+create or replace function public.mp_photo_marker_of(found boolean, data jsonb, deleted boolean, updated_at timestamptz)
+returns text language sql immutable as $$
+  select case
+    when not coalesce(found, false) or deleted or (coalesce(data->>'path', '') = '' and coalesce(data->>'src', '') = '') then 'none'
+    else coalesce(nullif(data->>'_ver', ''), 'at:' || to_char(updated_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
+  end;
+$$;
+create or replace function public.mp_photo_marker(h text, item_id text)
+returns text language sql stable security definer set search_path = public as $$
+  select coalesce((select public.mp_photo_marker_of(true, m.data, m.deleted, m.updated_at) from public.mp_items m where m.household = h and m.id = item_id), 'none');
+$$;
+
+-- 服务端用（mp-ai、mp-import，service_role）：不看 base，照常打 _ver。
+-- 带 expect 的写入（mp-ai 画好的结果）：只有库里这一条现在的标记还等于 expect 才写；
+--   画图期间有人手动换了图、或者别的结果先写了，标记就变了，这次不写（原子判断，在同一条语句里）。
 create or replace function public.mp_push_server(h text, items jsonb)
 returns json language plpgsql security definer set search_path = public as $$
 begin
@@ -72,10 +88,22 @@ begin
   if jsonb_typeof(items) <> 'array' or jsonb_array_length(items) > 300 or pg_column_size(items) > 2000000 then
     raise exception 'bad payload';
   end if;
+  -- 先锁住这次要写的已有行，再比对标记，避免比完到写之间被别人改
+  perform 1 from public.mp_items m
+    where m.household = h and m.id in (select x->>'id' from jsonb_array_elements(items) x where x ? 'expect')
+    for update;
+  with incoming as (
+    select x->>'id' as id, coalesce(x->'data', '{}'::jsonb) as data, coalesce((x->>'deleted')::boolean, false) as del,
+           left(x->>'by', 40) as by, x->>'expect' as expect
+    from jsonb_array_elements(items) x where x->>'id' is not null
+  ), ok as (
+    select i.* from incoming i
+    left join public.mp_items m on m.household = h and m.id = i.id
+    where i.expect is null or i.expect = public.mp_photo_marker_of(m.id is not null, m.data, m.deleted, m.updated_at)
+  )
   insert into public.mp_items (household, id, data, deleted, updated_by, updated_at)
-  select h, x->>'id', case when coalesce((x->>'deleted')::boolean, false) then coalesce(x->'data', '{}'::jsonb) else public.mp_with_ver(x->>'id', coalesce(x->'data', '{}'::jsonb)) end,
-         coalesce((x->>'deleted')::boolean, false), left(x->>'by', 40), clock_timestamp()
-  from jsonb_array_elements(items) x where x->>'id' is not null
+  select h, o.id, case when o.del then o.data else public.mp_with_ver(o.id, o.data) end, o.del, o.by, clock_timestamp()
+  from ok o
   on conflict (household, id) do update
     set data = excluded.data, deleted = excluded.deleted, updated_by = excluded.updated_by, updated_at = clock_timestamp();
   return json_build_object('ok', true, 'now', clock_timestamp());
@@ -85,6 +113,9 @@ revoke all on function public.mp_push(text, jsonb) from public;
 grant execute on function public.mp_push(text, jsonb) to anon, authenticated;
 revoke all on function public.mp_push_server(text, jsonb) from public, anon, authenticated;
 grant execute on function public.mp_push_server(text, jsonb) to service_role;
+revoke all on function public.mp_photo_marker(text, text) from public, anon, authenticated;
+grant execute on function public.mp_photo_marker(text, text) to service_role;
+revoke all on function public.mp_photo_marker_of(boolean, jsonb, boolean, timestamptz) from public;
 revoke all on function public.mp_photo_keep(text, jsonb, boolean, jsonb, boolean, text) from public;
 revoke all on function public.mp_with_ver(text, jsonb) from public;
 

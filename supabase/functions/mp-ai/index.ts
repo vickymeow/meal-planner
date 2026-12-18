@@ -387,6 +387,9 @@ Deno.serve(async (req) => {
     const name = String(body.name || "").trim().slice(0, 30);
     if (!name) return json({ error: "no name" }, 400);
     const hint = String(body.hint || "").slice(0, 160);
+    // 开始画之前记下这道菜照片现在的标记（没图记 'none'）；画好写回时比对，期间有人手动换了图就不写（小管家 #142024）
+    let expect: string | null = null;
+    try { const mk = await sb.rpc("mp_photo_marker", { h, item_id: "photo:" + name }); if (!mk.error && typeof mk.data === "string") expect = mk.data; } catch { /* 正式库还没这个函数：照旧写 */ }
     // 先让 Qwen 用一句话描述这道菜做好后的样子（菜名不一定看得出来，比如小酥肉是炸的肉条）
     let looks = "";
     try {
@@ -412,7 +415,7 @@ Deno.serve(async (req) => {
       const path = `${await famDir(h)}/${crypto.randomUUID()}.${type.includes("jpeg") ? "jpg" : type.includes("webp") ? "webp" : "png"}`;
       const up = await sb.storage.from("mp-photos").upload(path, bytes, { contentType: type, upsert: true });
       if (up.error) throw new HttpErr(502, "upload " + up.error.message);
-      await pushServer(sb, h, [{ id: "photo:" + name, data: { path, ai: true, t: Date.now() }, by: "ai" }]);
+      await pushServer(sb, h, [{ id: "photo:" + name, data: { path, ai: true, t: Date.now() }, by: "ai", ...(expect ? { expect } : {}) }]);
       return json({ path, looks, bytes: bytes.length });
     } catch (e) {
       console.error("photo error", (e as Error).message);

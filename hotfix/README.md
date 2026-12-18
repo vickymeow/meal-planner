@@ -62,6 +62,11 @@ console.log(JSON.stringify({ ev: "mp-req", fn: "mp-import", task: "import", cap:
 - 库里还没 `_ver`（补字段前的老记录）：`path` 非空的照常写，`path` 为空的不覆盖。
 - 删除照常。
 - 服务端（`mp-ai` 画图、`mp-import` 导入）写新图走 `mp_push_server`：只给 `service_role`，不看 `base`，客户端调不到。正式库还没这个函数时，退回 `mp_push`（`_shared/write-switch.js` 的 `pushServer`）。
+- **画图结果迟到**（小管家 #142024，照 Codex #142021）：
+  - `mp-ai` 开始画之前，用 `mp_photo_marker` 记下这道菜照片现在的标记：没图记 `none`；有图记 `_ver`，老记录记 `at:<updated_at>`。
+  - 画好写回时带 `expect`，`mp_push_server` 在同一条语句里比对（先锁住那一行），标记变了就不写。
+  - 所以画图期间有人手动换了图，迟到的结果不会盖掉它。
+  - 测试副本上要测：开始画 → 手动换照片 → 等画完，库里还是手动换的那张。
 
 **前端热修要带上的**：
 - `js/store.js` 整份从 batch2 拿：推送时带 `base`，拉取时记 `sat`，支持换成测试副本推送；
