@@ -57,6 +57,21 @@
   -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent 100%); mask-image: radial-gradient(closest-side, #000 62%, transparent 100%);
 }
 #view-album img.al-sm:not(.cut) { width: 72px !important; max-height: 64px; }
+/* 盘子那一层：平时跟原来一样；短屏整块按比例缩小，往右上靠，左边的竖排标题不被盘子压住 */
+.hm-tbi { position: absolute; inset: 0; transform-origin: 100% 0; }
+#view-home .hm-tb .hm-vt { z-index: 5; }
+@media (max-height: 760px) {
+  #view-home .hm-tb:not(.empty) { height: 250px; }
+  #view-home .hm-tb:not(.empty) .hm-tbi { transform: scale(.6); }
+  #view-home .hm-tb .hm-vt { font-size: 50px !important; top: 8px; }
+  #view-home .hm-tb .hm-vt span:first-child { font-size: 19px; }
+  #view-home .hm-su { margin: 2px 0; }
+  #view-home .hm-su b { font-size: 19px; line-height: 1.35; }
+}
+@media (max-height: 640px) {
+  #view-home .hm-tb:not(.empty) { height: 250px; }
+  #view-home .hm-tb:not(.empty) .hm-tbi { transform: scale(.56); }
+}
 /* 短屏（比如 375×667 再加两行提示）：「趁热」主图按可用高度收小，菜名和「做好了」留在首屏 */
 .hm-fade { height: clamp(220px, calc(100dvh - 430px), 430px) !important; }
 #view-home .hm-plate:has(img.hm-pl:not(.cut)) { border-radius: 0; }

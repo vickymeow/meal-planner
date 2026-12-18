@@ -1741,7 +1741,8 @@
     var hot = id === todayIso() && dn.length && dn.every(function (n) { return dinnerDone(id, n); }) ? dn.filter(function (n) { return photoSrc(n); })[0] : null;
     if (hot) h += '<div class="hm-fade"><button type="button" class="hm-fi" data-act="recipe" data-name="' + attr(hot) + '" aria-label="' + attr(hot) + '"><img src="' + esc(photoSrc(hot)) + '" alt=""></button><h1 class="hm-vt" aria-label="' + attr(homeDayWord(id) + title) + '"><span>' + esc(homeDayWord(id)) + "</span><span>" + esc(title) + "</span></h1></div>";
     else h += '<div class="hm-tb n' + Math.min(dn.length, 4) + (dn.length ? "" : " empty") + '"><h1 class="hm-vt" aria-label="' + attr(homeDayWord(id) + title) + '"><span>' + esc(homeDayWord(id)) + "</span><span>" + esc(title) + "</span></h1>" +
-      (dn.length ? dn.slice(0, 4).map(function (n, k) { return '<button type="button" class="hm-plate p' + k + '" data-act="recipe" data-name="' + attr(n) + '" aria-label="' + attr(n) + '">' + dishMedia(n, "hm-pl") + "</button>"; }).join("") : EMPTY_PLATE) + "</div>";
+      // 盘子包在 .hm-tbi 里：短屏整块按比例缩小（标题不缩），菜名和「做好了」留在首屏（Codex #140808 ①）
+      '<div class="hm-tbi">' + (dn.length ? dn.slice(0, 4).map(function (n, k) { return '<button type="button" class="hm-plate p' + k + '" data-act="recipe" data-name="' + attr(n) + '" aria-label="' + attr(n) + '">' + dishMedia(n, "hm-pl") + "</button>"; }).join("") : EMPTY_PLATE) + "</div></div>";
     // 人数只在「谁来吃」里说一次（Codex #140457 ③），这里只写日子
     var lu = lunarText(dayInfo(id).date);
     h += '<p class="hm-su"><b>' + esc(fullDateText(id)) + "</b>" + (lu ? '<span class="hm-lu">' + esc(lu) + "</span>" : "") + "</p>";

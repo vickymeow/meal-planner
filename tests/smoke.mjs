@@ -573,6 +573,9 @@ await sp.click("#nav-today"); await sp.waitForTimeout(300);
 const spOk = await sp.evaluate(() => [...document.querySelectorAll("#home-root .hm-plate img.hm-pl")].map((i) => { const s = getComputedStyle(i); return /samples\//.test(i.src) && s.objectFit === "contain" && s.borderRadius === "0px" && /closest-side/.test(s.maskImage || s.webkitMaskImage); }));
 check("样图：首页长盘、带柄锅整张显示（contain、不裁圆、closest-side 淡外缘）", spOk.length === 2 && spOk.every(Boolean), JSON.stringify(spOk));
 await sp.screenshot({ path: `${SHOTS}/26-sample-home.png` });
+// 短屏（375×667 + 两行没连上提示）：多盘主图缩小，第一道菜名在底栏上面（Codex #140808 ①）
+check("短屏：多盘首页第一道菜名在首屏、不被底栏挡", await sp.evaluate(() => { const li = document.querySelector("#home-root .hm-mn li"), nav = document.querySelector(".bottom-nav .nv-pill"); return !!li && li.getBoundingClientRect().bottom <= nav.getBoundingClientRect().top; }));
+check("短屏：竖排标题不被盘子压住（标题在盘子上面一层）", await sp.evaluate(() => { const v = document.querySelector("#home-root .hm-tb .hm-vt"); return +getComputedStyle(v).zIndex >= 5; }));
 await sp.click("#nav-album"); await sp.locator("#album-mg .nxp").click(); await sp.waitForTimeout(950);
 check("样图：回望「一周食单」缩略图不裁圆、整张显示", await sp.evaluate(() => { const i = document.querySelector("#album-mg .wk7 img.al-sm"); if (!i) return false; const s = getComputedStyle(i); return s.objectFit === "contain" && s.borderRadius === "0px"; }));
 await sp.screenshot({ path: `${SHOTS}/27-sample-album.png` });
