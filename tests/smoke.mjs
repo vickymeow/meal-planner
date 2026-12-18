@@ -444,6 +444,13 @@ await M.click("#menu-plus");
 await M.fill("#menu-q", "红烧"); await M.waitForTimeout(100);
 const qNames = await M.locator("#menu-list .menu-row .mn-name").allInnerTexts();
 check("返工⑤：「找一道菜」边打边筛", qNames.length > 0 && qNames.every((t) => /红烧/.test(t)), qNames.join("/").replace(/\n/g, " "));
+// Codex #140675：先选了分类再搜，也查全菜谱，不会在某一类里没找到就引导重复建菜
+await M.locator("#view-menu .filter-chip", { hasText: "猪肉" }).click();
+await M.fill("#menu-q", "番茄炒蛋"); await M.waitForTimeout(100);
+check("返工⑤：选了「猪肉」再搜「番茄炒蛋」也找得到（搜索查全菜谱）", (await M.locator("#menu-list .menu-row", { hasText: "番茄炒蛋" }).count()) === 1 && !/添一道/.test(await M.locator("#menu-list").innerText()));
+await M.fill("#menu-q", "没这道菜"); await M.waitForTimeout(100);
+check("返工⑤：全菜谱都没有才建议加新菜", /整本菜谱里都没有/.test(await M.locator("#menu-list").innerText()));
+await M.locator("#view-menu .filter-chip", { hasText: "全部" }).click();
 await M.fill("#menu-q", ""); await M.waitForTimeout(100);
 check("返工⑤：格子里没有上移下移、删掉（手动排菜谱不要了；删掉在做法页里）", (await M.locator("#menu-list .ord-btn, #menu-list .danger").count()) === 0);
 await M.screenshot({ path: `${SHOTS}/24-menu.png` });
@@ -457,6 +464,10 @@ check("点「鱼」列出鱼的做法", ["清蒸鲈鱼", "红烧带鱼", "松鼠
 await M.locator(".menu-row", { hasText: "红烧带鱼" }).locator(".mn-name").click();
 const recBtns = await M.locator(".sheet .rec-grid .mini-btn").allInnerTexts();
 check("做法页下面的小按钮：先改内容再改照片，两个一排", /改配料做法/.test(recBtns[0]) && /写详细点/.test(recBtns[1]) && /换照片/.test(recBtns[2]), recBtns.join(" | "));
+// Codex #140675：做法页首屏就有关闭；主操作（定哪几天）在上面；改菜、换图、删除收进「更多」
+check("做法页顶上常驻「关闭」，首屏看得到", await M.locator(".sheet .rec-close").isVisible() && await M.evaluate(() => document.querySelector(".sheet .rec-close").getBoundingClientRect().top < innerHeight / 2));
+check("做法页：定哪几天在配料上面；改菜换图删除收在「更多」里", await M.evaluate(() => { const s = document.querySelector(".sheet"); const days = s.querySelector(".g-day-row"), ing = s.querySelector(".ing-list"); return !!days && !!ing && (days.compareDocumentPosition(ing) & 4) > 0; }) && !(await M.locator(".sheet .rec-grid").isVisible()) && await M.locator(".sheet .rec-more").isVisible());
+check("做法页按钮不带表情", !/[✏️✨📷🎨📕🍽]/u.test(await M.locator(".sheet").innerText()));
 check("按钮写「返回」不写「回去」", !/回去/.test(await M.locator(".sheet").innerText()) && /返回/.test(await M.locator(".sheet").innerText()));
 check("点菜名打开做法（配料 + 步骤）", (await M.locator(".sheet .ing-list li").count()) > 2 && /怎么做/.test(await M.locator(".sheet").innerText()));
 check("做法页有 7 天可以选", (await M.locator(".sheet .g-day-btn").count()) === 7);
@@ -840,6 +851,7 @@ check("同一道菜不重复请 AI 画", new Set(aiCalls.photo).size === aiCalls
 // 有自带照片的菜也能点「AI 画一张」；画失败了原来的照片留着
 await C.locator("#menu-list .menu-row", { hasText: "红烧肉" }).first().click();
 await C.waitForTimeout(150);
+await C.locator(".sheet .rec-more").click(); await C.waitForTimeout(100); // 改菜、换图收在「更多」里
 check("做法页有「AI 画一张」（有照片的菜也有）", /AI 画一张/.test(await C.locator(".sheet .rec-acts").innerText()));
 await C.locator(".sheet .mini-btn", { hasText: "AI 画一张" }).click();
 await C.waitForTimeout(600);

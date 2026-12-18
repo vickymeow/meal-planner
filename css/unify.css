@@ -83,3 +83,18 @@
 #view-menu .menu-row.out { opacity: .6; }
 #view-menu .menu-row.wanted .mn-name::before { content: "♥ "; color: #b8321f; font-size: 14px; }
 .rec-del { color: #b8321f !important; }
+.mn-qhint { grid-column: 1 / -1; color: var(--u-mut); font-size: 14px; margin: -4px 0 2px; }
+
+/* ---------- 做法页（弹出单子）：顶上常驻关闭；次要操作收进「更多」 ---------- */
+.sheet .rec-close { position: sticky; top: 0; float: right; z-index: 5; width: 44px; height: 44px; margin: -6px -6px 0 0; border: 0; border-radius: 50%; background: #efe4cc; color: var(--u-ink); font-size: 26px; line-height: 1; cursor: pointer; }
+.sheet .ih-name { font: 700 26px/1.25 var(--u-serif) !important; color: var(--u-ink) !important; }
+.sheet .ih-tags { font-size: 15px; color: var(--u-mut); }
+.sheet h4 { font: 700 18px/1.3 var(--u-serif) !important; color: var(--u-ink) !important; }
+.sheet .rec-prep { font-size: 16px; color: var(--u-ink); margin: 12px 0 0; padding: 10px 0; border-top: 1px solid var(--u-line); border-bottom: 1px solid var(--u-line); }
+.sheet .rec-more { display: block; width: 100%; min-height: 48px; margin: 16px 0 0; border: 0; border-top: 1px solid var(--u-line); background: none; text-align: left; font: 600 16px inherit; font-family: inherit; color: var(--u-ac); cursor: pointer; }
+.sheet .rec-acts[hidden] { display: none !important; }
+.sheet .g-day-btn { background: var(--u-paper) !important; border: 1px solid var(--u-line) !important; box-shadow: none !important; color: var(--u-ink) !important; border-radius: 14px !important; }
+.sheet .g-day-btn.on { background: var(--u-ac) !important; border-color: var(--u-ac) !important; color: #fffaf0 !important; }
+.sheet .g-day-btn.on .t-sub { color: #fffaf0 !important; }
+.sheet .sheet-cta { background: var(--u-ac) !important; color: #fffaf0 !important; border: 0 !important; box-shadow: none !important; border-radius: 24px !important; }
+.sheet .mini-btn { background: var(--u-paper) !important; border: 1px solid var(--u-line) !important; box-shadow: none !important; color: var(--u-ac) !important; border-radius: 18px !important; }
