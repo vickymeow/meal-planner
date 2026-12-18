@@ -14,6 +14,7 @@
 // 可选设置：QWEN_BASE_URL / DASHSCOPE_BASE_URL（地址）、QWEN_MODEL / QWEN_CHAT_MODEL（对话模型）、QWEN_ASR_MODEL（语音模型）
 // 只接受带正确家庭密钥（h）的请求。
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { writeGate } from "../_shared/write-switch.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -250,6 +251,10 @@ async function famDir(h: string, sbc = sbAdmin()) {
 let _sbAdmin: ReturnType<typeof createClient> | null = null;
 function sbAdmin() { return _sbAdmin || (_sbAdmin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!)); }
 const SIGN_TTL = 6 * 3600; // 临时链接 6 小时过期
+// 读 mp_secrets 一行（给写入开关用）；读出错就 throw，开关按暂停处理
+function readSecret(sbc: ReturnType<typeof createClient>) {
+  return async (k: string) => { const { data, error } = await sbc.from("mp_secrets").select("v").eq("k", k).maybeSingle(); if (error) throw error; return data?.v ?? null; };
+}
 
 const RECIPE_SCHEMA = {
   type: "object",
@@ -373,6 +378,8 @@ Deno.serve(async (req) => {
   }
   // 旧页面（没带 cap: "path"）认不得只有 path 的照片记录：不生成、不写记录，让它刷新（小管家 #141898）
   if (body.task === "photo" && body.cap !== "path") return json({ error: "refresh", message: "请刷新页面" }, 426);
+  // 写入开关（小管家 #141939）：照片开关没打开就不生成
+  if (body.task === "photo") { const g = await writeGate("photo", readSecret(sb)); if (g) return json(g.body, g.status); }
   // 生成菜品照：存进 mp-photos，再写进家里的同步库（全家手机都能看到）
   if (body.task === "photo") {
     const name = String(body.name || "").trim().slice(0, 30);
@@ -424,6 +431,8 @@ Deno.serve(async (req) => {
       const ex = await sb.storage.from("mp-tts").list(path.split("/")[0], { search: path.split("/")[1], limit: 1 });
       if (ex.data && ex.data.some((f) => f.name === path.split("/")[1])) { const u = await signTts(); if (u) return json({ url: u, cached: true }); }
     } catch { /* 没存过 */ }
+    // 写入开关（小管家 #141939）：缓存没命中、要新生成录音时，录音开关没打开就不生成
+    { const g = await writeGate("tts", readSecret(sb)); if (g) return json(g.body, g.status); }
     try {
       const tmp = await tts(text);
       try {

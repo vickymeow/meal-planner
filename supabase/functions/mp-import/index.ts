@@ -9,6 +9,7 @@
 // 菜谱里已经有同名的菜：不动原来的，返回 same: true，让家里人自己决定要不要换成这条的做法。
 // 调试：带 debug: true 会把抓到的原始信息一起返回（不含 key），而且不写进同步库。
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { writeGate } from "../_shared/write-switch.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -219,7 +220,12 @@ Deno.serve(async (req) => {
   const { data: home } = await sb.from("mp_households").select("id").eq("id", h).maybeSingle();
   if (!home) return json({ error: "unknown household" }, 403);
   // 旧页面（没带 cap: "path"）认不得只有 path 的照片记录：不导入、不写记录，让它刷新（小管家 #141898）
-  if (body.cap !== "path" && !body.debug) return json({ error: "refresh", message: "请刷新页面" }, 426);
+  if (body.cap !== "path") return json({ error: "refresh", message: "请刷新页面" }, 426); // 不留 debug 口子（小管家 #141935）
+  // 写入开关（小管家 #141939）：照片开关没打开，导入整个暂停（导入会存封面、写菜和照片记录）
+  {
+    const g = await writeGate("import", async (k: string) => { const { data, error } = await sb.from("mp_secrets").select("v").eq("k", k).maybeSingle(); if (error) throw error; return data?.v ?? null; });
+    if (g) return json(g.body, g.status);
+  }
   if (!KEYS.length) return json({ error: "no_key" }, 503);
 
   const deadline = Date.now() + 135000; // 云函数最多 150 秒

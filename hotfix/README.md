@@ -20,14 +20,32 @@
   4. 小红书导入记 `photoPath`。
 - `tests/smoke.mjs`：假的 `sign` 路由。
 
+## ⚠️ 最新（小管家 #141939 写入开关之后）：函数文件整份拿
+
+`mp-ai`、`mp-import` 又加了写入开关和共享文件 `supabase/functions/_shared/write-switch.js`。补丁里的函数那几段**已经过时**。
+
+这三个文件跟 `main` 比，只有隐私整改的改动，所以直接从 `batch2-buy-split` 整份拿；补丁只用来改 `js/app.js` 和 `tests/smoke.mjs`。
+
 ## 打补丁的步骤（有权限的会话做）
 
 ```sh
 git fetch origin
 git switch -c privacy-hotfix origin/main
-git apply --3way --whitespace=nowarn hotfix/privacy-hotfix.patch   # 补丁文件从 batch2-buy-split 取：git show origin/batch2-buy-split:hotfix/privacy-hotfix.patch > /tmp/p.patch
+# 函数：整份拿 batch2 上的
+git checkout origin/batch2-buy-split -- supabase/functions/mp-ai/index.ts supabase/functions/mp-import/index.ts supabase/functions/_shared/write-switch.js
+# 前端和 smoke：打补丁（跳过补丁里过时的函数部分）
+git show origin/batch2-buy-split:hotfix/privacy-hotfix.patch > /tmp/p.patch
+git apply --3way --whitespace=nowarn --exclude='supabase/*' /tmp/p.patch
 node tests/smoke.mjs
 ```
+
+### 前端还要手工加两处提示（可选，补丁里没有）
+
+`js/app.js` 里收到 `refresh`、`paused` 两种报错时的提示文字：在 `linkErrText()` 和 `aiDrawPhoto()` 的 toast 里，照 batch2 搜「请刷新页面再试」「暂停中」。
+
+### smoke 里加写入开关的检查
+
+照 batch2 `tests/smoke.mjs` 里搜「写入开关」的那 5 条加。它直接 import `_shared/write-switch.js`，测的就是正式函数用的那份。
 
 然后在 `tests/smoke.mjs` 里 `await browser.close();` 的前面手工加下面这一条检查。它的位置跟 main 的测试结构有关，补丁里没放：
 

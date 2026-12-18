@@ -1278,6 +1278,18 @@ check("书签：已读回头看，按钮写「返回菜品」", (await M.locator
 await M.locator(".sheet .sheet-close", { hasText: "返回菜品" }).click(); await M.waitForTimeout(100);
 await M.evaluate(({ d, old }) => { if (old) MPStore.put("dinner:" + d, old); else MPStore.del("dinner:" + d); }, bmDay);
 check("新页面生成照片、导入都带 cap: path，一次都没被拦（只有测试里那次旧页面请求被拦）", aiCalls.photo.length > 0 && aiCalls.oldPhoto === 1 && (aiCalls.importCap || []).filter((c) => c !== "path").length === 1, JSON.stringify({ photo: aiCalls.photo.length, old: aiCalls.oldPhoto, imp: aiCalls.importCap }));
+// —— 写入开关（小管家 #141939）：测的是正式函数用的同一份 supabase/functions/_shared/write-switch.js ——
+const { writeGate } = await import(new URL("../supabase/functions/_shared/write-switch.js", import.meta.url).href);
+const fakeSecrets = (rows) => async (k) => (k in rows ? rows[k] : null);
+const gateRes = async (rows) => Promise.all(["photo", "import", "tts"].map((w) => writeGate(w, rows === "throw" ? async () => { throw new Error("db down"); } : fakeSecrets(rows))));
+const allPaused = (arr) => arr.every((g) => g && g.status === 503 && g.body.error === "paused");
+check("写入开关：没有配置时，生成照片、导入、新录音都暂停", allPaused(await gateRes({})));
+check("写入开关：读配置出错时，三种写入都暂停", allPaused(await gateRes("throw")));
+check("写入开关：设成 off 或别的值，都暂停", allPaused(await gateRes({ "write:photos": "off", "write:tts": "yes" })));
+const onlyPhotos = await gateRes({ "write:photos": "on" });
+check("写入开关：照片、录音分开——只开照片，照片和导入放行，录音还暂停", onlyPhotos[0] === null && onlyPhotos[1] === null && onlyPhotos[2] && onlyPhotos[2].body.error === "paused");
+const bothOn = await gateRes({ "write:photos": "on", "write:tts": "on" });
+check("写入开关：两个都开，三种写入都放行", bothOn.every((g) => g === null));
 check("妈妈手机没有脚本报错", mom.errors.length === 0, mom.errors.join(" | "));
 check("小陈手机没有脚本报错", chen.errors.length === 0, chen.errors.join(" | "));
 

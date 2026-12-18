@@ -1,0 +1,27 @@
+// 写入开关（小管家 #141935、#141939，照 Codex #141936）：隐私整改期间，新照片、新录音先暂停写入，
+// 等存储改成私有、确认匿名读取被拒、签名能用之后再分别打开。
+// 开关存在 mp_secrets：k = 'write:photos' / 'write:tts'，v = 'on' 才算打开。
+// 默认关：没有这一行、不是 'on'、读取出错，一律按「暂停」处理。
+// 这个文件是纯 JS，正式函数（Deno）和 tests/smoke.mjs（Node）用的是同一份，smoke 测的就是线上的判断。
+
+export const SWITCH_KEYS = { photos: "write:photos", tts: "write:tts" };
+
+// read(k) 返回 mp_secrets 里 k 那一行的 v（没有就 null/undefined），读不到可以 throw
+export async function writeOn(kind, read) {
+  const k = SWITCH_KEYS[kind];
+  if (!k) return false;
+  try {
+    const v = await read(k);
+    return String(v == null ? "" : v).trim() === "on";
+  } catch {
+    return false;
+  }
+}
+
+// 三处写入用的拦截：生成照片（photo）、导入（import）走照片开关；朗读缓存没命中、要新生成（tts）走录音开关。
+// 返回 null = 放行；否则返回要回给手机的 { status, body }
+export async function writeGate(what, read) {
+  const kind = what === "tts" ? "tts" : "photos";
+  if (await writeOn(kind, read)) return null;
+  return { status: 503, body: { error: "paused", message: kind === "tts" ? "朗读暂停中，过两天再试" : "照片暂停中，过两天再试" } };
+}
