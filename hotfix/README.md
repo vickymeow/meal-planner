@@ -72,6 +72,14 @@ console.log(JSON.stringify({ ev: "mp-req", fn: "mp-import", task: "import", cap:
    - 旧页面写的 pending 盖不掉 path（用不带 base 的推送模拟）；
    - 离线排队的过期 src（base 早于库里版本）重连后盖不回新 path，刷新后还是新图；
    - 看着当前图手动换照片照常成功。
+   - **真实离线队列**（Codex #142002 ②、小管家 #142004）：
+     1. 手机 A 断网，改一张照片（进排队）；
+     2. 手机 B 换成新图；
+     3. A 恢复网络。分两种都测：一种是直接回到 App；另一种是先关掉 App 再打开，这会先拉取再推送排队那条。
+     4. 库里不能被 A 的旧编辑盖掉，A 最后显示 B 的新图。
+
+     按代码看：排队那条的 `base` 在编辑时就定了，`pull` 会跳过还在排队的条目，`sync` 先推后拉，所以能保住编辑时的 `base`。smoke 用「页面里只挡 mp_push」模拟过一次，真机离线和关 App 重开要在这里实测。
+   - **精度**：拉取后马上手动换照片要能写。`_ver` 是服务器写进 data 的字符串（微秒），手机原样带回去比较，不经过时间换算。
 4. 测完：`drop function public.mp_push_guard_test(text, jsonb);`
 
 测过了，再由 Vicky 点头执行正式的 `supabase/migrations/20261218_photo_record_guard.sql`。

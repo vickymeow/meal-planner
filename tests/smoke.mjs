@@ -1340,6 +1340,24 @@ check("照片保护：重连的那部手机拉回新 path", await C.evaluate(() 
 await C.evaluate(() => MPStore.put("photo:照片保护测试", { src: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", t: Date.now() })); // 看着当前图手动换照片
 await syncBoth(C, M);
 check("照片保护：看着当前图手动换照片（带当前 base）照常能写", /^data:image/.test(db.get("photo:照片保护测试").data.src || "") && pushBases.some(Boolean));
+// #142003 ④ 精度：拉取后马上带 base 手动换照片要能写；推上去的 base 跟库里 _ver 一字不差
+await syncBoth(M, C);
+const verNow = db.get("photo:照片保护测试").data._ver, nb = pushBases.length;
+await C.evaluate(() => MPStore.put("photo:照片保护测试", { src: "data:image/gif;base64,R0lGODlhAQABAAAAACx=", t: Date.now() }));
+await syncBoth(C, M);
+check("照片保护：拉取后马上带 base 手动换照片能写，base 跟库里 _ver 一字不差", pushBases.slice(nb).includes(verNow) && /ACx=$/.test(db.get("photo:照片保护测试").data.src || ""), JSON.stringify({ verNow, sent: pushBases.slice(nb) }));
+// #142002 ② / #142004：真实离线队列——这部手机推不上去时改了图（排队，base 是编辑时的版本），另一部换了新图，恢复后推上去盖不回去
+await M.evaluate(() => MPStore.put("photo:照片保护测试", { path: "f0123456789abcdef01234567/guard4.jpg", ai: true, t: Date.now() }));
+await syncBoth(M, C);
+await C.evaluate(() => { window.__realFetch = window.fetch; window.fetch = (u, o) => (/\/rpc\/mp_push$/.test(String(u)) ? Promise.reject(new TypeError("模拟断网")) : window.__realFetch(u, o)); });
+await C.evaluate(() => MPStore.put("photo:照片保护测试", { src: "https://旧公开地址/offline.jpg", t: Date.now() })); // 断网时改的，进了排队
+await C.waitForTimeout(300);
+await M.evaluate(() => MPStore.put("photo:照片保护测试", { path: "f0123456789abcdef01234567/guard5.jpg", ai: true, t: Date.now() }));
+await syncBoth(M);
+await C.evaluate(() => { window.fetch = window.__realFetch; });
+await syncBoth(C, M); await syncBoth(C, M);
+check("照片保护：真实离线队列——恢复后排队的旧编辑盖不回别人刚换的新图", db.get("photo:照片保护测试").data.path === "f0123456789abcdef01234567/guard5.jpg" && !db.get("photo:照片保护测试").data.src, JSON.stringify(db.get("photo:照片保护测试").data));
+check("照片保护：真实离线队列——那部手机最后拿回新图", await C.evaluate(() => (MPStore.get("photo:照片保护测试") || {}).path === "f0123456789abcdef01234567/guard5.jpg"));
 await M.evaluate(() => MPStore.del("photo:照片保护测试"));
 // —— 写入开关（小管家 #141939）：测的是正式函数用的同一份 supabase/functions/_shared/write-switch.js ——
 const { writeGate } = await import(new URL("../supabase/functions/_shared/write-switch.js", import.meta.url).href);
