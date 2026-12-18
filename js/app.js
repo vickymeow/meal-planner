@@ -742,7 +742,7 @@
       ? '<div class="away-banner">' + esc(bfAway.map(function (p) { return p.name; }).join("、")) + esc(dayName(id)) + "早饭不在家</div>" : "") +
       (away.length
       ? '<div class="away-banner">' + esc(away.map(function (p) { return p.name; }).join("、")) + eve + "不在家 · " + totalPeople(id) + " 个人吃</div>"
-      : '<div class="home-line"><span>🏠 ' + eve + (gc ? " <b>" + totalPeople(id) + " 人</b>吃饭" : bfAway.length ? "都在家吃" : "都在家吃饭") + "</span></div>");
+      : '<div class="home-line"><span>' + eve + (gc ? " <b>" + totalPeople(id) + " 人</b>吃饭" : bfAway.length ? "都在家吃" : "都在家吃饭") + "</span></div>");
     var gbox = $("guests-mom"), list = guests(id);
     if (!list.length) { gbox.hidden = true; gbox.innerHTML = ""; return; }
     gbox.hidden = false;
@@ -3494,7 +3494,7 @@
       var st = notify.state;
       box.appendChild(el("div", "assist-hint", esc(notifyWhat()) + "。"));
       if (st === "on") {
-        box.appendChild(el("div", "home-sum", "🔔 通知已经打开了 ✓"));
+        box.appendChild(el("div", "home-sum", "通知已经打开了 ✓"));
         box.appendChild(btn("sheet-close", "发一条试试", function () { notifyFn("test", { who: ui.me }).then(function (r) { toast(r.sent ? "发了，看看手机上面" : "没发出去，关掉再打开一次"); }, function () { toast("没发出去，等一下再试"); }); }));
         box.appendChild(btn("sheet-close", "关掉通知", disableNotify));
       } else if (st === "need-home") {
@@ -3513,7 +3513,7 @@
       var show = ui.me && (notify.state === "off" || notify.state === "need-home") && !(hide && Date.now() - hide < 7 * 86400000);
       b.hidden = !show;
       if (!show) { b.innerHTML = ""; return; }
-      b.innerHTML = '<div class="nb-txt"><b>🔔 打开通知</b><span>' + esc(notifyWhat()) + "</span></div>";
+      b.innerHTML = '<div class="nb-txt"><b>打开通知</b><span>' + esc(notifyWhat()) + "</span></div>";
       var row = el("div", "nb-acts");
       row.appendChild(btn("nb-yes", notify.state === "need-home" ? "怎么打开" : "打开", enableNotify));
       row.appendChild(btn("nb-no", "以后再说", function () { LS.set("mp:notifyHide", Date.now()); renderNotify(); }));
