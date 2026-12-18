@@ -487,6 +487,26 @@ check("2d：点左边翻回上一页", (await M.locator("#album-pn").innerText()
 await M.screenshot({ path: `${SHOTS}/22-album.png` });
 await M.click("#nav-album"); await M.click("#nav-today"); await M.click("#nav-album"); await M.waitForTimeout(100);
 check("2d：再进回望从封面开始", (await M.locator("#album-pn").innerText()) === "1");
+// 底栏浮在内容上（小管家 #140256）：每页滚到底，最后一块的底边在底栏上面
+const navTop = async () => (await M.locator(".bottom-nav .nv-pill").boundingBox()).y;
+const lastAbove = async (sel) => {
+  await M.evaluate(() => { const v = [...document.querySelectorAll(".view")].find((x) => !x.hidden); const s = v && v.querySelector(".screen-scroll"); if (s) s.scrollTop = s.scrollHeight; });
+  await M.waitForTimeout(150);
+  const bb = await M.locator(sel).last().boundingBox(); return !!bb && bb.y + bb.height <= (await navTop()) + 1;
+};
+check("2d：底栏是浮着的", await M.evaluate(() => getComputedStyle(document.querySelector(".bottom-nav")).position === "absolute"));
+check("2d：回望页码能滚到底栏上面", await lastAbove("#album-pn"));
+await M.click("#nav-today"); await M.waitForTimeout(150);
+check("2d：首页最后的「近况」不被底栏挡", await lastAbove("#home-root .hm-feed"));
+await M.click("#nav-buy"); await M.waitForTimeout(150);
+check("2d：买菜页最后一块不被底栏挡", await lastAbove("#view-buy .screen-scroll > *:not([hidden])"));
+// Codex #140257：375×667 小屏，封面右边那句不被照片压住（字底下是纯纸色，在照片上面）
+const vp0 = M.viewportSize();
+await M.setViewportSize({ width: 375, height: 667 }); await M.click("#nav-album"); await M.waitForTimeout(250);
+const cvOk = await M.evaluate(() => { const t = document.querySelector("#album-mg .cv .vt1"), p = document.querySelector("#album-mg .cv .cv-pl"); if (!p) return true; const a = t.getBoundingClientRect(), b = p.getBoundingClientRect(); const overlap = !(a.bottom <= b.top || b.bottom <= a.top || a.right <= b.left || b.right <= a.left); const cs = getComputedStyle(t); return !overlap || (+cs.zIndex > +getComputedStyle(p).zIndex && cs.backgroundColor !== "rgba(0, 0, 0, 0)"); });
+check("2d：小屏封面右边那句字不被照片压住", cvOk);
+await M.screenshot({ path: `${SHOTS}/23-album-small.png` });
+await M.setViewportSize(vp0); await M.click("#nav-today"); await M.waitForTimeout(100);
 
 // 6. 买菜：「自己加的」默认折起；Weee 按钮 44px、16.5px、橙色
 await M.click("#nav-buy");

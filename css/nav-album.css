@@ -1,10 +1,15 @@
 /* 2d：底部四个入口 + 说话按钮（照 mock：一条毛玻璃胶囊，右边一个墨绿圆按钮）；回望周刊（简单版）。
    放在所有样式最后，盖住旧的 .bottom-nav 样子。 */
+/* 照 mock 浮在内容上（小管家 #140256）：各页底部都留了够高的空，最后一屏不会被挡 */
+.screen { position: relative; }
 .bottom-nav.nv2 {
+  position: absolute !important; left: 14px; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 20;
   display: flex !important; align-items: center; gap: 10px;
-  padding: 8px 14px calc(12px + env(safe-area-inset-bottom)) !important;
-  background: #f7f0e3 !important; border-top: 0 !important; box-shadow: none !important;
+  padding: 0 !important; background: none !important; border-top: 0 !important; box-shadow: none !important;
+  pointer-events: none;
 }
+.bottom-nav.nv2 > * { pointer-events: auto; }
+.view .screen-scroll { padding-bottom: calc(120px + env(safe-area-inset-bottom)) !important; }
 .nv2 .nv-pill {
   flex: 1; min-width: 0; display: flex; justify-content: space-around; padding: 4px; border-radius: 32px;
   background: rgba(255, 250, 240, .86); -webkit-backdrop-filter: blur(22px) saturate(1.8); backdrop-filter: blur(22px) saturate(1.8);
@@ -32,9 +37,9 @@
   --al-ink: #35251a; --al-mut: #75604d; --al-serif: "Noto Serif SC", "Songti SC", "Noto Serif CJK SC", "STSong", serif;
   background: radial-gradient(120% 70% at 12% 0, #fffaf0, #fbf1de 55%, #f4e6cb);
 }
-#view-album .al-scroll { padding: calc(8px + env(safe-area-inset-top)) 0 calc(24px + env(safe-area-inset-bottom)) !important; }
+#view-album .al-scroll { padding: calc(8px + env(safe-area-inset-top)) 0 calc(120px + env(safe-area-inset-bottom)) !important; }
 .mg {
-  position: relative; margin: 14px 14px 0; height: max(520px, calc(100dvh - 200px)); perspective: 1900px;
+  position: relative; margin: 14px 14px 0; height: max(480px, calc(100dvh - 150px - env(safe-area-inset-bottom))); perspective: 1900px;
   box-shadow: 0 12px 30px #5a3a1a30, 3px 2px 0 -1px #efe2c6, 6px 4px 0 -2px #e4d4b2;
 }
 .pg {
@@ -58,8 +63,10 @@
 .pg.cv { background: #e9dcbf; }
 .cv h1 { font: 700 128px/1 var(--al-serif); letter-spacing: -.02em; color: #3f4d24; position: absolute; left: 14px; top: 26px; margin: 0; white-space: nowrap; }
 .cv .no { position: absolute; left: 24px; top: 180px; font: 600 17px/1.6 var(--al-serif); color: #3f4d24; }
-.cv .vt1 { position: absolute; right: 26px; top: 178px; font: 600 22px/1.55 var(--al-serif); letter-spacing: .06em; color: #3f4d24; text-align: right; }
-.cv .cv-pl { position: absolute; width: 440px; right: -150px; bottom: -110px; }
+/* 右边那句字底下是纯纸色，照片从下面伸上来也压不到它（Codex #140257：375×667 小屏压字） */
+.cv .vt1 { position: absolute; right: 18px; top: 172px; z-index: 3; padding: 6px 8px; border-radius: 6px; background: #e9dcbf; font: 600 22px/1.55 var(--al-serif); letter-spacing: .06em; color: #3f4d24; text-align: right; }
+.cv .cv-pl { position: absolute; z-index: 1; width: min(440px, 74vh - 120px); right: -150px; bottom: -110px; }
+@media (max-height: 760px) { .cv .cv-pl { width: 320px; right: -90px; bottom: -90px; } }
 /* 一周食单 */
 .wk7 h2 { position: absolute; left: 24px; top: 26px; font-size: 34px; }
 .al-list { list-style: none; margin: 0; padding: 0; position: absolute; left: 20px; right: 20px; top: 96px; bottom: 20px; overflow: hidden; display: flex; flex-direction: column; gap: 10px; }
