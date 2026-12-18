@@ -2511,15 +2511,47 @@
     toast("加好了：" + name);
     return true;
   }
+  // 共享购物清单（返工第 6 条）：记录还是 co:*，每条多一个 store。空 = 未指定；老记录没有 store 的算 Costco。
+  var STORES = ["Costco", "Safeway", "Trader Joe's", "H Mart"], STORE_NONE = "未指定";
+  function storeOf(it) { return typeof it.store === "string" ? (it.store || STORE_NONE) : "Costco"; }
   function costcoItems() { return S.list("co:").map(function (x) { return Object.assign({ id: x.id }, x.data); }).sort(function (a, b) { return (a.t || 0) - (b.t || 0); }); }
-  function addCostco(name, qty) {
+  function addCostco(name, qty, store) {
     name = trim(name);
-    if (!name) { toast("先写 Costco 要买什么"); return false; }
-    if (costcoItems().some(function (it) { return it.name === name && !it.bought; })) { toast("「" + name + "」已经在 Costco 清单里了"); return false; }
-    S.put("co:" + Date.now() + "-" + rnd(), { name: name, qty: trim(qty) || "", bought: false, by: ui.me, from: "app", t: Date.now() });
-    log("Costco 清单加了：" + name);
-    toast("Costco 加了：" + name + (S.household() ? "" : "（只在这部手机）"));
+    if (store === undefined) store = ui.shopStore || "";
+    if (!name) { toast("先写要买什么"); return false; }
+    // 同名还没买的只留一条：换了店就是改那一条，不重复加
+    var same = costcoItems().filter(function (it) { return it.name === name && !it.bought; })[0];
+    if (same) {
+      if (storeOf(same) === (store || STORE_NONE)) { toast("「" + name + "」已经在清单里了"); return false; }
+      setShopStore(same, store); return true;
+    }
+    S.put("co:" + Date.now() + "-" + rnd(), { name: name, qty: trim(qty) || "", store: store || "", bought: false, by: ui.me, from: "app", t: Date.now() });
+    log("购物清单加了：" + name + (store ? "（" + store + "）" : ""));
+    toast("加好了：" + name + (S.household() ? "" : "（只在这部手机）"));
     return true;
+  }
+  function setShopStore(it, store) {
+    var d = Object.assign({}, it); delete d.id; d.store = store || "";
+    S.put(it.id, d);
+    log("购物清单：" + it.name + " 改到" + (store || STORE_NONE));
+    toast(it.name + " 改到" + (store || STORE_NONE));
+  }
+  function openShopStore(it) {
+    sheet.innerHTML = "<h3>" + esc(it.name) + "</h3>" + '<p class="sheet-sub">在哪家店买？</p>';
+    var g = el("div", "shop-stores");
+    STORES.concat([""]).forEach(function (s) {
+      g.appendChild(btn((storeOf(it) === (s || STORE_NONE) ? "on" : ""), s || STORE_NONE, function () { setShopStore(it, s); closeSheet(); }));
+    });
+    sheet.appendChild(g);
+    sheet.appendChild(closeBtn("不改了"));
+    openSheet();
+  }
+  function renderShopStoreRow() {
+    var r = $("shop-store-row"); r.innerHTML = "";
+    STORES.concat([""]).forEach(function (s) {
+      var b = btn((ui.shopStore || "") === s ? "on" : "", s || STORE_NONE, function () { ui.shopStore = s; renderShopStoreRow(); });
+      b.setAttribute("aria-pressed", String((ui.shopStore || "") === s)); r.appendChild(b);
+    });
   }
   function unboughtCount() {
     return collectBuy().filter(function (it) { return !it.pantry && !itemBought(it) && !noNeed(it.name); }).length +
@@ -2596,21 +2628,37 @@
         });
       }
     });
-    // Costco：和 Muse 同一份
-    // 照实说同步到哪：没连上家里就只在这部手机；Muse 接上以后再改成「Muse 也看得到」
-    $("costco-note").textContent = S.household() ? "家里几部手机看到的是同一份" : "只存在这部手机，还没连上家里，别人看不到";
+    // 共享购物清单：按商店折叠，「未指定」放最后。
+    // 照实说同步到哪：没连上家里就只在这部手机（跟「清单是空的」分开说）；Muse 接上以后再加「Muse 也看得到」
+    var online = !!S.household(), co = costcoItems();
+    $("costco-note").textContent = online ? "家里几部手机看到的是同一份" : "没连上家里：清单只存在这部手机，别人看不到";
+    $("costco-note").classList.toggle("off", !online);
     var cb = $("costco-list"); cb.innerHTML = "";
-    var co = costcoItems();
-    if (!co.length) cb.appendChild(el("div", "wish-none", "Costco 清单是空的。"));
-    co.forEach(function (it) {
-      var del = btn("custom-del", "删掉", function (e) { e.stopPropagation(); S.del(it.id); toast("删掉了：" + it.name); }, "从 Costco 清单删掉" + it.name);
-      var row = buyRow(it.name, it.qty, (it.from === "muse" ? "Muse" : pname(it.by)) + " 加的", it.bought, function () {
-        var d = Object.assign({}, it); delete d.id; d.bought = !it.bought; d.boughtAt = d.bought ? Date.now() : 0;
-        S.put(it.id, d);
-      }, del);
-      var wl = row.querySelector(".weee-link"); if (wl) wl.remove();
-      cb.appendChild(row);
+    if (!co.length) cb.appendChild(el("div", "wish-none", "清单是空的，下面加一样。"));
+    var groups = {}; co.forEach(function (it) { var s = storeOf(it); (groups[s] = groups[s] || []).push(it); });
+    var order = STORES.filter(function (s) { return groups[s]; }).concat(Object.keys(groups).filter(function (s) { return STORES.indexOf(s) === -1 && s !== STORE_NONE; }));
+    if (groups[STORE_NONE]) order.push(STORE_NONE);
+    ui.shopFold = ui.shopFold || {};
+    order.forEach(function (s) {
+      var list = groups[s], left = list.filter(function (it) { return !it.bought; }).length, open = !ui.shopFold[s];
+      var hd = btn("shop-hd", "", function () { ui.shopFold[s] = open; renderBuy(); });
+      hd.innerHTML = "<b>" + esc(s) + "</b><span>" + (left ? "还差 " + left + " 样" : "都买好了") + '</span><i aria-hidden="true">' + (open ? "收起" : "展开") + "</i>";
+      hd.setAttribute("aria-expanded", String(open)); hd.setAttribute("data-store", s);
+      cb.appendChild(hd);
+      if (!open) return;
+      list.forEach(function (it) {
+        var acts = el("span", "shop-acts");
+        acts.appendChild(btn("custom-del shop-mv", "换店", function (e) { e.stopPropagation(); openShopStore(it); }, "把" + it.name + "换到别的店"));
+        acts.appendChild(btn("custom-del", "删掉", function (e) { e.stopPropagation(); S.del(it.id); toast("删掉了：" + it.name); }, "从清单删掉" + it.name));
+        var row = buyRow(it.name, it.qty, (it.from === "muse" ? "Muse" : pname(it.by)) + " 加的", it.bought, function () {
+          var d = Object.assign({}, it); delete d.id; d.bought = !it.bought; d.boughtAt = d.bought ? Date.now() : 0;
+          S.put(it.id, d);
+        }, acts);
+        var wl = row.querySelector(".weee-link"); if (wl) wl.remove();
+        cb.appendChild(row);
+      });
     });
+    renderShopStoreRow();
   }
   $("buy-toggle").addEventListener("click", function () { ui.buyOpen = !ui.buyOpen; renderBuy(); });
   $("custom-toggle").addEventListener("click", function () {

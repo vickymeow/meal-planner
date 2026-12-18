@@ -1117,7 +1117,7 @@ await C.locator("#costco-list .buy-row", { hasText: "厨房纸" }).locator(".b-s
 await syncBoth(C, M);
 check("小陈勾了买好，妈妈那边也是买好；没被删掉", /买好了/.test(await M.locator("#costco-list .buy-row", { hasText: "厨房纸" }).innerText()));
 const coId = [...db.keys()].find((k) => k.startsWith("co:") && db.get(k).data && db.get(k).data.name === "厨房纸");
-await M.locator("#costco-list .buy-row", { hasText: "厨房纸" }).locator(".custom-del").click(); await M.waitForTimeout(150);
+await M.locator("#costco-list .buy-row", { hasText: "厨房纸" }).locator(".custom-del", { hasText: "删掉" }).click(); await M.waitForTimeout(150);
 await syncBoth(M, C);
 check("删掉 Costco 的一样：留删除标记，别的手机也拿掉", !!coId && db.get(coId).deleted === true && !(/厨房纸/.test(await C.locator("#costco-list").innerText())));
 await M.locator("#view-buy").screenshot({ path: `${SHOTS}/21-buy-costco.png` }).catch(() => {});
@@ -1125,7 +1125,26 @@ const loc = await (await browser.newContext({ ...devices["iPhone 13"], locale: "
 await loc.goto(`${BASE}/?me=mom`); await loc.waitForTimeout(500);
 await loc.evaluate(() => document.getElementById("nav-buy").click()); await loc.waitForTimeout(200);
 check("没连上家里：Costco 写「只存在这部手机」", /只存在这部手机/.test(await loc.locator("#costco-note").innerText()));
+check("返工⑥：没连上和清单是空的分开说", /没连上家里/.test(await loc.locator("#costco-note").innerText()) && /清单是空的/.test(await loc.locator("#costco-list").innerText()));
 await loc.context().close();
+// 返工⑥：共享购物清单——按店折叠、保留「未指定」、换店是改同一条不重复加
+check("返工⑥：买菜页标题「共享购物清单」", /共享购物清单/.test(await M.locator("#view-buy .day-head").innerText()));
+await M.locator("#shop-store-row button", { hasText: "Safeway" }).click();
+await M.fill("#costco-name", "鸡蛋"); await M.click("#costco-add-btn"); await M.waitForTimeout(150);
+await M.locator("#shop-store-row button", { hasText: "未指定" }).click();
+await M.fill("#costco-name", "电池"); await M.click("#costco-add-btn"); await M.waitForTimeout(150);
+const shopHd = (await M.locator("#costco-list .shop-hd b").allInnerTexts());
+check("返工⑥：按店分组，「未指定」在最后", shopHd.includes("Safeway") && shopHd[shopHd.length - 1] === "未指定", shopHd.join("/"));
+await M.locator("#shop-store-row button", { hasText: "Costco" }).click();
+await M.fill("#costco-name", "鸡蛋"); await M.click("#costco-add-btn"); await M.waitForTimeout(150);
+const eggs = [...db.values()].length >= 0 && await M.evaluate(() => MPStore.list("co:").filter((x) => x.data.name === "鸡蛋" && !x.data.bought).map((x) => x.data.store));
+check("返工⑥：同名换了店是改那一条，不重复加", eggs.length === 1 && eggs[0] === "Costco", JSON.stringify(eggs));
+await M.locator('#costco-list .shop-hd[data-store="Costco"]').click(); await M.waitForTimeout(100);
+check("返工⑥：点店名能收起", (await M.locator("#costco-list .buy-row", { hasText: "鸡蛋" }).count()) === 0 && /展开/.test(await M.locator('#costco-list .shop-hd[data-store="Costco"]').innerText()));
+await M.locator('#costco-list .shop-hd[data-store="Costco"]').click(); await M.waitForTimeout(100);
+await M.locator("#costco-list .buy-row", { hasText: "电池" }).locator(".shop-mv").click(); await M.waitForTimeout(100);
+await M.locator(".sheet .shop-stores button", { hasText: "Safeway" }).click(); await M.waitForTimeout(150);
+check("返工⑥：「换店」改到别的店", await M.evaluate(() => MPStore.list("co:").filter((x) => x.data.name === "电池").map((x) => x.data.store).join()) === "Safeway");
 
 check("妈妈手机没有脚本报错", mom.errors.length === 0, mom.errors.join(" | "));
 check("小陈手机没有脚本报错", chen.errors.length === 0, chen.errors.join(" | "));

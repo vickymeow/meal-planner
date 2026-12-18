@@ -430,6 +430,62 @@ const TOOLS: Tool[] = [
   },
 ];
 
+// ---------- 共享购物清单（方案 A，小管家 #140501、Vicky 批）：Muse 用只限清单的钥匙读写 ----------
+// 记录还是 co:*（跟 App 同一份），每条 { name, qty, store, bought, by, from, t }。store 空 = 「未指定」；老记录没有 store 的算 Costco。
+// 同名没买的只留一条：再加同名就是改那一条（换店、改数量），不重复加。
+const STORE_DEFAULT_OLD = "Costco";
+const storeOf = (d: any) => (d && typeof d.store === "string" ? d.store : STORE_DEFAULT_OLD);
+const shopRows = (m: Map<string, Item>) =>
+  list(m, "co:").map((x) => ({ id: x.id, name: x.data?.name, qty: x.data?.qty || "", store: storeOf(x.data) || "未指定", bought: !!x.data?.bought, from: x.data?.from || "app", at: x.at }));
+const SHOP_TOOLS: Tool[] = [
+  {
+    name: "list_shopping",
+    description: "看家里的共享购物清单（App 里「共享购物清单」那一份）。可按商店筛；默认只看还没买的。",
+    inputSchema: S({ store: { type: "string", description: "商店名，比如 Costco、Safeway；「未指定」看没写店的" }, include_bought: { type: "boolean" } }),
+    run: async (h, a) => {
+      const rows = shopRows(await pullAll(h));
+      return rows.filter((r) => (a.include_bought || !r.bought) && (!a.store || r.store === String(a.store)));
+    },
+  },
+  {
+    name: "add_shopping",
+    description: "往共享购物清单加一样。同名还没买的已经有了，就改那一条（换店、改数量），不会重复加。",
+    write: true,
+    inputSchema: S({ name: { type: "string" }, qty: { type: "string", description: "多少，比如「2 盒」，可选" }, store: { type: "string", description: "哪家店买，可选；不写就是「未指定」" } }, ["name"]),
+    run: async (h, a) => {
+      const name = String(a.name || "").trim().slice(0, 40);
+      if (!name) throw new Bad("name 不能空");
+      const store = String(a.store || "").trim().slice(0, 30), qty = String(a.qty || "").trim().slice(0, 20);
+      const m = await pullAll(h);
+      const same = list(m, "co:").find((x) => x.data?.name === name && !x.data?.bought);
+      if (same) {
+        const data = { ...same.data, store: a.store !== undefined ? store : storeOf(same.data), ...(qty ? { qty } : {}) };
+        await push(h, [{ id: same.id, data }, logOp("muse", "改了购物清单：" + name + (data.store ? "（" + data.store + "）" : ""))], "muse");
+        return { ok: true, id: same.id, updated: true };
+      }
+      const id = `co:${Date.now()}-${rnd()}`;
+      await push(h, [{ id, data: { name, qty, store, bought: false, from: "muse", t: Date.now() } }, logOp("muse", "购物清单加了：" + name + (store ? "（" + store + "）" : ""))], "muse");
+      return { ok: true, id, updated: false };
+    },
+  },
+  {
+    name: "check_shopping",
+    description: "把共享购物清单里的一样标成买好了（bought=false 改回没买）。用 id，或者用名字找还没买的那一条。",
+    write: true,
+    inputSchema: S({ id: { type: "string" }, name: { type: "string" }, bought: { type: "boolean" } }),
+    run: async (h, a) => {
+      const m = await pullAll(h);
+      const want = a.bought !== false;
+      const it = a.id ? m.get(String(a.id)) : list(m, "co:").find((x) => x.data?.name === String(a.name || "").trim() && !!x.data?.bought !== want);
+      if (!it || !it.id.startsWith("co:")) throw new Bad("清单里没找到这一样");
+      await push(h, [{ id: it.id, data: { ...it.data, bought: want } }, logOp("muse", (want ? "买好了：" : "改回没买：") + it.data?.name)], "muse");
+      return { ok: true, id: it.id, bought: want };
+    },
+  },
+];
+TOOLS.push(...SHOP_TOOLS);
+const SHOP_ONLY = new Set(SHOP_TOOLS.map((t) => t.name));
+
 // ---------- MCP ----------
 const INSTRUCTIONS = `这是 Vicky 家的「早饭晚饭」App（MealSea）。家里四个人：mom 妈妈（做饭）、vicky、chen 小陈、dad 爸爸。
 妈妈定每天晚饭，家里人点自己的早饭（可带备注）、点想吃的（可带备注）、说早饭/晚饭在不在家。改动几秒内同步到每个人手机上，并按 App 规则发通知给相关的人。
@@ -440,10 +496,16 @@ async function household(req: Request, url: URL) {
   const key = (url.searchParams.get("key") || (auth.toLowerCase().startsWith("bearer ") ? auth.slice(7) : "")).trim();
   if (key.length < 20) return null;
   const { data } = await sb.from("mp_secrets").select("v").eq("k", "mcp:" + key).maybeSingle();
-  return (data?.v as string) || null;
+  if (data?.v) return { h: data.v as string, shopOnly: false };
+  // 只限购物清单的钥匙：k = "mcp-shop:<密钥>"，只能用 list_shopping / add_shopping / check_shopping
+  //   新建：insert into mp_secrets(k, v) values ('mcp-shop:' || encode(extensions.gen_random_bytes(18),'hex'), '<家庭密钥>');
+  const { data: s } = await sb.from("mp_secrets").select("v").eq("k", "mcp-shop:" + key).maybeSingle();
+  return s?.v ? { h: s.v as string, shopOnly: true } : null;
 }
 
-async function handle(h: string, msg: any) {
+async function handle(auth: { h: string; shopOnly: boolean }, msg: any) {
+  const h = auth.h;
+  const tools = auth.shopOnly ? TOOLS.filter((t) => SHOP_ONLY.has(t.name)) : TOOLS;
   const id = msg?.id;
   const ok = (result: unknown) => ({ jsonrpc: "2.0", id, result });
   const err = (code: number, message: string) => ({ jsonrpc: "2.0", id, error: { code, message } });
@@ -453,19 +515,19 @@ async function handle(h: string, msg: any) {
         protocolVersion: msg.params?.protocolVersion || "2025-06-18",
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "mealsea", title: "早饭晚饭 MealSea", version: "1.1.0" },
-        instructions: INSTRUCTIONS,
+        instructions: auth.shopOnly ? "这是 Vicky 家 MealSea 的共享购物清单。只能看、加、勾清单；跟家里人手机上的「共享购物清单」是同一份。" : INSTRUCTIONS,
       });
     case "ping":
       return ok({});
     case "tools/list":
       return ok({
-        tools: TOOLS.map((t) => ({
+        tools: tools.map((t) => ({
           name: t.name, description: t.description, inputSchema: t.inputSchema,
           annotations: { readOnlyHint: !t.write, destructiveHint: /delete|remove|put_item/.test(t.name), openWorldHint: false },
         })),
       });
     case "tools/call": {
-      const t = TOOLS.find((x) => x.name === msg.params?.name);
+      const t = tools.find((x) => x.name === msg.params?.name);
       if (!t) return err(-32602, "没有这个工具：" + msg.params?.name);
       try {
         const r = await t.run(h, msg.params?.arguments || {});

@@ -194,8 +194,7 @@
         <div class="screen-scroll">
           <div class="day-head">
             <div class="day-when">买菜</div>
-            <div class="day-date" style="font-size:27px">这一周要买的</div>
-            <div class="day-note">买到了，点右边的按钮。</div>
+            <div class="day-date" style="font-size:27px">共享购物清单</div>
           </div>
           <div class="sec" style="margin-top:20px">
             <div class="buy-sum" id="buy-sum"></div>
@@ -227,18 +226,20 @@
             </div>
           </div>
           <div class="sec card-sec acc-blue" id="costco-sec">
-            <h2 class="sec-title"><span class="sec-ic" aria-hidden="true">📦</span>Costco</h2>
+            <h2 class="sec-title">共享购物清单</h2>
             <div class="day-note" id="costco-note" style="margin:-4px 0 10px"></div>
             <div id="costco-list"></div>
             <div class="custom-box" style="margin-top:12px">
-              <label for="costco-name">Costco 还要买</label>
+              <label for="costco-name">还要买</label>
               <div class="name-row">
                 <input class="add-input" id="costco-name" type="text" placeholder="比如：厨房纸" aria-label="Costco 要买的东西" />
                 <button class="voice-btn" id="costco-voice" type="button" aria-label="说话输入 Costco 要买的东西"></button>
               </div>
               <label for="costco-qty">买多少</label>
-              <input class="add-input" id="costco-qty" type="text" placeholder="比如：1 提" aria-label="Costco 份量" />
-              <button class="sheet-cta" id="costco-add-btn" type="button" style="background:#2f5f8f;color:#fff">＋ 加到 Costco 清单</button>
+              <input class="add-input" id="costco-qty" type="text" placeholder="比如：1 提" aria-label="份量" />
+              <label>在哪买</label>
+              <div class="shop-stores" id="shop-store-row" role="group" aria-label="在哪家店买"></div>
+              <button class="sheet-cta" id="costco-add-btn" type="button">加到清单</button>
             </div>
           </div>
         </div>

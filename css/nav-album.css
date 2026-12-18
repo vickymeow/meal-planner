@@ -41,6 +41,17 @@
 /* 首页「谁来吃」只留头像、总人数、客人行；周汇总和明细收起（Codex #140457 ③） */
 #view-home .guest-summary, #view-home .guest-collapsed-note { display: none !important; }
 
+/* 共享购物清单：按店折叠（返工第 6 条） */
+.shop-hd { display: flex; align-items: baseline; gap: 10px; width: 100%; min-height: 48px; margin-top: 8px; padding: 10px 2px; border: 0; border-bottom: 1px solid #e6d5b8; background: none; text-align: left; font-family: inherit; color: #35251a; cursor: pointer; }
+.shop-hd b { font: 700 19px/1.3 "Noto Serif SC", "Songti SC", serif; }
+.shop-hd span { flex: 1; font-size: 15px; color: #75604d; }
+.shop-hd i { font-style: normal; font-size: 14px; color: #4d5f2c; }
+.shop-acts { display: inline-flex; gap: 6px; }
+.shop-stores { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 12px; }
+.shop-stores button { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid #e6d5b8; background: #fbf3e2; font: 500 15px inherit; font-family: inherit; color: #35251a; cursor: pointer; }
+.shop-stores button.on { background: #4d5f2c; border-color: #4d5f2c; color: #fffaf0; }
+#costco-note.off { color: #b8321f; }
+
 /* 定一周 / 我的安排：顶上「‹ 回首页」+ 所选日期 */
 .wk-top { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid #e6d5b8; }
 .wk-back { border: 0; background: none; padding: 8px 4px; min-height: 44px; font: 600 17px inherit; font-family: inherit; color: #4d5f2c; cursor: pointer; }
