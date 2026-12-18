@@ -20,8 +20,10 @@ export async function writeOn(kind, read) {
 
 // 三处写入用的拦截：生成照片（photo）、导入（import）走照片开关；朗读缓存没命中、要新生成（tts）走录音开关。
 // 返回 null = 放行；否则返回要回给手机的 { status, body }
+// 只认这三个任务名（小管家 #141980，照 Codex #141977）；别的任务名一律拒，未知任务默认关
+const GATE_KIND = { photo: "photos", import: "photos", tts: "tts" };
 export async function writeGate(what, read) {
-  const kind = what === "tts" ? "tts" : "photos";
-  if (await writeOn(kind, read)) return null;
+  const kind = Object.prototype.hasOwnProperty.call(GATE_KIND, what) ? GATE_KIND[what] : null;
+  if (kind && (await writeOn(kind, read))) return null;
   return { status: 503, body: { error: "paused", message: kind === "tts" ? "朗读暂停中，过两天再试" : "照片暂停中，过两天再试" } };
 }

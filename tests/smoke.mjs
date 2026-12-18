@@ -1309,6 +1309,10 @@ check("写入开关：读配置出错时，三种写入都暂停", allPaused(awa
 check("写入开关：设成 off 或别的值，都暂停", allPaused(await gateRes({ "write:photos": "off", "write:tts": "yes" })));
 const onlyPhotos = await gateRes({ "write:photos": "on" });
 check("写入开关：照片、录音分开——只开照片，照片和导入放行，录音还暂停", onlyPhotos[0] === null && onlyPhotos[1] === null && onlyPhotos[2] && onlyPhotos[2].body.error === "paused");
+const onlyTts = await gateRes({ "write:tts": "on" });
+check("写入开关：只开录音、照片关——录音放行，生成照片和导入还是 503", onlyTts[2] === null && onlyTts[0] && onlyTts[0].status === 503 && onlyTts[1] && onlyTts[1].status === 503);
+const unknown = await Promise.all(["upload", "", "photos", "__proto__"].map((w) => writeGate(w, fakeSecrets({ "write:photos": "on", "write:tts": "on" }))));
+check("写入开关：开关都开着，没列出的任务名照样拒（未知任务默认关）", allPaused(unknown));
 const bothOn = await gateRes({ "write:photos": "on", "write:tts": "on" });
 check("写入开关：两个都开，三种写入都放行", bothOn.every((g) => g === null));
 check("妈妈手机没有脚本报错", mom.errors.length === 0, mom.errors.join(" | "));
