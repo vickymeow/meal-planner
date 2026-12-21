@@ -96,6 +96,16 @@
 #view-home .hm-plate:has(img.hm-pl:not(.cut)) { max-width: calc(100% - 28px); }
 #view-home .hm-tb .hm-plate.p0:has(img.hm-pl:not(.cut)) { right: 14px !important; }
 #view-home .hm-tb .hm-plate.p2:has(img.hm-pl:not(.cut)) { right: 14px !important; }
+/* Vicky #149700：图还没加载出来时，img 高度是 0、外沿又是淡出的，整张盘子看不见。
+   改成：没抠过的图，盘子先占一个正方形，下面垫一张浅色盘子；图加载好（.ld）就收掉垫底的那张 */
+#view-home .hm-plate:has(img.hm-pl:not(.cut)) { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; }
+#view-home .hm-plate:has(img.hm-pl:not(.cut))::before {
+  content: ""; position: absolute; inset: 6%; border-radius: 50%; z-index: 0; pointer-events: none;
+  background: radial-gradient(circle at 38% 32%, #fffdf7, #f3ead8 70%, #ddd0b8);
+  box-shadow: 0 2px 3px #5a3a1a30, 7px 13px 20px #5a3a1a3d;
+}
+#view-home .hm-plate.ld::before { display: none; }
+#view-home .hm-plate img.hm-pl:not(.cut) { position: relative; z-index: 1; max-height: 100%; }
 
 /* 返工⑩「趁热」：成品照片渐隐进纸里，竖排标题垫纯纸色 */
 .hm-fade { position: relative; margin: 0 -20px; overflow: hidden; }

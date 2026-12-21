@@ -454,11 +454,20 @@
     var d = dish(name), e = d && D.CAT_EMOJI[dishTags(d)[0]];
     return '<div class="dish-tile ' + (cls || "") + '" aria-hidden="true">' + esc(name.charAt(0) || e || "菜") + "</div>";
   }
+  // 首屏的大图（首页盘子、趁热、回望封面）不懒加载：iPhone Safari 上放在缩放、绝对定位的盒子里的懒加载图，
+  // 有时一直不加载，盘子就整个看不见（Vicky #149700）
+  var EAGER_CLS = { "hm-pl": 1, "al-pl": 1 };
   function dishMedia(name, cls) {
     var src = photoSrc(name);
     if (!src) return tileHTML(name, cls);
-    return '<img class="dish-photo ' + (cls || "") + (photoView(name) === "raw" ? " is-raw" : "") + '" src="' + esc(src) + '" alt="' + esc(name) + '" loading="lazy" decoding="async" data-dish="' + esc(name) + '" data-cls="' + esc(cls || "") + '">';
+    return '<img class="dish-photo ' + (cls || "") + (photoView(name) === "raw" ? " is-raw" : "") + '" src="' + esc(src) + '" alt="' + esc(name) + '"' + (EAGER_CLS[cls] ? "" : ' loading="lazy"') + ' decoding="async" data-dish="' + esc(name) + '" data-cls="' + esc(cls || "") + '">';
   }
+  // 首页盘子：图加载完之前下面垫一张浅色盘子（.hm-plate::before），加载完标 .ld 收掉；加载失败照旧换成暖色块
+  function markPlateLoaded(img) { var b = img && img.closest && img.closest(".hm-plate"); if (b) b.classList.add("ld"); }
+  document.addEventListener("load", function (e) {
+    var t = e.target;
+    if (t && t.tagName === "IMG" && t.classList.contains("hm-pl")) markPlateLoaded(t);
+  }, true);
   // 图片加载失败：换成暖色方块，不留破图
   document.addEventListener("error", function (e) {
     var t = e.target;
@@ -1935,6 +1944,8 @@
     h += '<section class="hm-cd hm-feed"><h2 class="hm-hd">近况</h2><div class="history-box" data-limit="5"></div></section>';
     h += "</div>";
     root.innerHTML = h;
+    // 已经在缓存里的图不一定再触发 load：直接看一眼，加载好了就收掉垫底的盘子
+    root.querySelectorAll(".hm-plate img.hm-pl").forEach(function (i) { if (i.complete && i.naturalWidth) markPlateLoaded(i); });
     if (gl) { $("hm-guest-slot").appendChild(gl); if (focus) try { focus.focus(); } catch (e) {} }
     if (!ui.guestOpen) ui.guestDay = id;
     renderGuests();

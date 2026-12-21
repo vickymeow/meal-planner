@@ -140,6 +140,7 @@ async function phone(me, tz) {
     }
   });
   await ctx.route("**/image.pollinations.ai/**", (r) => r.abort()); // 测「配不出图」时的暖色方块
+  await ctx.route("**/slow.example/**", () => {}); // 一直不回的图：测「图还没来」时首页盘子还在（Vicky #149700）
   // 假的 AI：句子里带「AI测试」时假装 Qwen 听懂了；其他时候假装还没开通（走本地规则）
   await ctx.route("**/functions/v1/mp-ai", async (r) => {
     const b = JSON.parse(r.request().postData() || "{}");
@@ -239,6 +240,22 @@ const hmAll = await M.locator("#home-root").innerText();
 check("返工：首页没有「按平时四人」「还没人改」「点自己的头像」「默认做」这类说明", !/按平时|还没人改|点自己的头像|默认做/.test(hmAll));
 check("Vicky #142163：没定菜时空盘是原来的大盘子（不缩小），「选晚饭」压在盘子上", await M.evaluate(() => { const ep = document.querySelector("#home-root .hm-tb .hm-ep"), nd = document.querySelector("#home-root .hm-tb .hm-nodn.on-plate"), tb = document.querySelector("#home-root .hm-tb"); return !!ep && ep.getBoundingClientRect().width >= 280 && tb.getBoundingClientRect().height >= 400 && !!nd && tb.contains(nd); }), await M.evaluate(() => { const ep = document.querySelector("#home-root .hm-tb .hm-ep"); return ep ? Math.round(ep.getBoundingClientRect().width) + "px" : "无空盘"; }));
 await M.screenshot({ path: `${SHOTS}/29-home-empty-big.png` });
+// Vicky #149700（正式版）：妈妈选好菜后首页盘子不见了。图还没加载出来（或者一直不来）时，盘子也要在，不能是空的
+{
+  const d0 = await M.evaluate(() => { const t = new Date(); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); });
+  await M.evaluate((d) => {
+    MPStore.put("photo:慢图测试", { src: "https://slow.example/hang.jpg", ai: true, t: Date.now() });
+    MPStore.put("dinner:" + d, { dishes: ["慢图测试", "没图测试菜"] });
+  }, d0);
+  await M.click("#nav-today"); await M.waitForTimeout(150);
+  await M.locator("#home-root .hm-days button").nth(0).click(); await M.waitForTimeout(500);
+  // 量排版尺寸（offset*，不算短屏的整体缩放），跟盘子本来的宽比：高度要跟宽度差不多，不能是扁的一条
+  const sizes = await M.evaluate(() => [...document.querySelectorAll("#home-root .hm-plate")].map((b) => ({ n: b.dataset.name, h: b.offsetHeight, w: b.offsetWidth, vis: (() => { const c = b.firstElementChild; return !!c && (c.tagName !== "IMG" || getComputedStyle(b, "::before").display !== "none" || c.offsetHeight > 0); })() })));
+  await M.screenshot({ path: `${SHOTS}/30-home-plate-loading.png` });
+  check("Vicky #149700：图还没来的菜、没照片的菜，首页盘子都看得见（有盘子大小）", sizes.length === 2 && sizes.every((s) => s.w >= 150 && s.h >= s.w * 0.9 && s.vis), JSON.stringify(sizes));
+  check("Vicky #149700：首页盘子的图不用懒加载（首屏就要出）", await M.evaluate(() => [...document.querySelectorAll("#home-root .hm-plate img")].every((i) => i.loading !== "lazy")));
+  await M.evaluate((d) => { MPStore.del("photo:慢图测试"); MPStore.del("dinner:" + d); }, d0); await M.waitForTimeout(150);
+}
 check("返工：没定菜，「今天还没定菜」和「选晚饭」在首屏", /今天还没定菜/.test(await M.locator("#home-root .hm-nodn").innerText()) && await M.evaluate(() => { const b = document.querySelector('#home-root .hm-nodn [data-act="add"]').getBoundingClientRect(); return b.bottom <= innerHeight - 90; }));
 check("返工：「谁来吃」标题后写总人数，人数只说一次", /谁来吃\s*四人/.test(await M.locator("#home-root .hm-din .hm-hd").innerText()) && !/四人/.test(await M.locator("#home-root .hm-su").innerText()));
 check("返工：妈妈首页早点写「选我的早餐」", /选我的早餐/.test(await M.locator("#home-root .hm-bf").innerText()) && !/改我自己的早饭/.test(hmAll));
