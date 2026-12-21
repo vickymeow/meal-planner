@@ -472,7 +472,9 @@ check("同步：妈妈看到小陈超想吃红烧肉", /红烧肉/.test(await M.
 check("同步：妈妈看到想吃的备注", /少放糖/.test(await M.locator("#wishes").innerText()));
 await M.locator("#day-strip .day-chip").nth(5).click(); // 第 6 天：小陈早饭不在家、晚饭在家
 await M.waitForTimeout(300);
-check("定计划总结写谁早饭不在家（反馈 #36）", /小陈.*早饭不在家/.test(await M.locator("#people .away-banner").innerText()) && /都在家吃/.test(await M.locator("#people").innerText()));
+{ const pt = await M.locator("#people").innerText(), ab = await M.locator("#people .away-banner").innerText().catch(() => "（没有 away-banner）");
+  // 晚饭那句：没客人写「都在家吃」；前面别的测试可能在同一天加过客人（看跑测试是星期几），那就写「晚上 N 人吃饭」
+  check("定计划总结写谁早饭不在家（反馈 #36）", /小陈.*早饭不在家/.test(ab) && (/都在家吃/.test(pt) || /晚上 \d+ 人吃饭/.test(pt)) && !/小陈.*晚饭不在家/.test(pt), (ab + " | " + pt).replace(/\n/g, " ").slice(0, 200)); }
 await M.screenshot({ path: path.join(SHOTS, "fb36.png"), fullPage: true });
 const p2 = await M.locator("#people").innerText(), b2 = await M.locator("#breakfast").innerText();
 check("同步：第 6 天小陈晚饭在家，早饭那条写小陈不在家", !/小陈不在家/.test(p2) && /不在家\s*小陈/.test(b2), p2.replace(/\n/g, " ") + " | " + b2.replace(/\n/g, " "));
@@ -1556,6 +1558,19 @@ const unknown = await Promise.all(["upload", "", "photos", "__proto__"].map((w) 
 check("写入开关：开关都开着，没列出的任务名照样拒（未知任务默认关）", allPaused(unknown));
 const bothOn = await gateRes({ "write:photos": "on", "write:tts": "on" });
 check("写入开关：两个都开，三种写入都放行", bothOn.every((g) => g === null));
+// —— 挪旧图脚本的纯函数（小管家 #149612）：supabase/scripts/migrate-photos-lib.mjs ——
+{
+  const L = await import(new URL("../supabase/scripts/migrate-photos-lib.mjs", import.meta.url).href);
+  const SU = "https://x.supabase.co", HH = "fam123";
+  const pub = (p) => SU + "/storage/v1/object/public/mp-photos/" + p;
+  check("挪旧图：本家旧目录的公开地址认得出桶路径（带编码、带 ?query 也行）", L.oldPathOf(pub("fam123/ab%20c.jpg?t=1"), SU + "/", HH).path === "fam123/ab c.jpg");
+  check("挪旧图：手机拍的、外链、别家目录、空的、带 .. 的都不挪", ["data:image/gif;base64,AA", "https://xhs.example/a.jpg", pub("other/a.jpg"), "", pub("fam123/../other/a.jpg"), pub("fam123/")].map((s) => L.oldPathOf(s, SU, HH).path).every((p) => p === null));
+  check("挪旧图：新路径是 <家庭目录>/<随机 id>.<原扩展名>", L.newPathFor("fam123/x.JPG", "fdir", "u1") === "fdir/u1.jpg" && L.newPathFor("fam123/noext", "fdir", "u2") === "fdir/u2.jpg");
+  const nr = L.newRecord({ src: pub("fam123/x.jpg"), ai: true, from: "xhs", _ver: "v1", pending: true, t: 1 }, "fdir/u1.jpg", 9);
+  check("挪旧图：新记录只有 path、ai / from、t，去掉 src、_ver、pending", JSON.stringify(nr) === JSON.stringify({ path: "fdir/u1.jpg", t: 9, ai: true, from: "xhs" }));
+  check("挪旧图：已经有 path 的不动；本家旧图要挪", L.planItem({ data: { path: "fdir/a.jpg", src: pub("fam123/a.jpg") } }, SU, HH).action === "skip" && L.planItem({ data: { src: pub("fam123/a.jpg") } }, SU, HH).action === "move");
+  check("挪旧图：退回时写回原记录，不带旧 _ver", JSON.stringify(L.restoreRecord({ src: "s", ai: true, _ver: "v" })) === JSON.stringify({ src: "s", ai: true }));
+}
 // —— 服务端写库（小管家 #142103 ②、#142105、#142110 ③）：同一份 _shared/write-switch.js ——
 const { pushServer, getMarker } = await import(new URL("../supabase/functions/_shared/write-switch.js", import.meta.url).href);
 const MISSING = { code: "PGRST202", message: "Could not find the function" };

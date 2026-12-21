@@ -49,11 +49,22 @@
    - 新菜照、导入、新录音都暂停；
    - 没刷新的旧页面请求生成照片或导入，服务端在动手之前就拦住、回「请刷新页面」；
    - 正式 `mp-import` 没有 debug 例外。
-3. **挪旧图、改记录**：对每个家庭：
-   - 把 `mp-photos/<家庭密钥>/…` 下每个文件 copy 到 `mp-photos/<家庭目录>/<随机 id>.<原扩展名>`；
-   - 用 `mp_push` 把对应的 `photo:*` 记录改成 `{ path: 新路径, ai / from 原样, t }`，去掉 `src`；
-   - 核对新文件在、记录改了，App 里能看。旧文件这一步先不删。
-   - `mp-tts` 不迁。
+3. **挪旧图、改记录**：用脚本 `supabase/scripts/migrate-photos.mjs`（小管家 #149612）。它对每个家庭：
+   - 把 `photo:*` 记录指向的 `mp-photos/<家庭密钥>/…` 文件 copy 到 `mp-photos/<家庭目录>/<随机 id>.<原扩展名>`（家庭目录跟 `mp-ai` 同一套，没有就建）；
+   - 核对新文件在、大小跟原文件一样；
+   - 用 `mp_push_server` 把记录改成 `{ path: 新路径, ai / from 原样, t }`，去掉 `src`，写进去自动带 `_ver`。带 `expect`：期间有人换过图就不写，算「跳过」；
+   - 手机拍的（`data:` 开头，存在记录里）、外面的链接、已有 `path` 的不动。旧文件这一步不删。`mp-tts` 不迁。
+   - 前提：第 0 步的 SQL 已经执行（要用 `mp_push_server`、`mp_photo_marker`）。在第 2 步新函数部署之后、第 4 步改私有之前跑。
+
+   **怎么跑**（Node 18+，仓库根目录，环境变量 `SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`；输出只有「家庭N」和条数）：
+   1. **测试家庭演练**：`node supabase/scripts/migrate-photos.mjs --only-test`，只看不动。
+   2. **测试家庭造一条再挪**：`node supabase/scripts/migrate-photos.mjs --only-test --seed-test --apply --log ~/mealsea-migrate-test.json`。它先在测试家庭的旧路径放一张 1×1 样图、写 `photo:迁移测试`（旧函数的样子，带 `src`），再挪。
+      - 核对：记录变成只有 `path`；新文件在 `<家庭目录>/` 下；用测试家庭链接打开 App 能看到（要新函数已部署，靠 `sign`）。
+   3. **测试家庭退回**：`node supabase/scripts/migrate-photos.mjs --rollback ~/mealsea-migrate-test.json --apply`，核对记录回到 `src`，再挪一次。
+   4. **全部家庭演练**：不带 `--only-test`、不带 `--apply`，看每家要挪几条，交给小管家。
+   5. **全部家庭执行**：`--apply --log ~/mealsea-migrate.json`。看「挪好 / 跳过 / 失败」三个数；有失败的可以重跑（已经有 `path` 的会跳过）。
+   - 日志文件里有家庭密钥和原地址：只放本机（权限 600），不进仓库、不发房间。第 8 步删旧文件之前，它是退回的唯一依据。
+   - 重跑时，中途 copy 好但记录没写成的那份新文件会留在家庭目录里，没人用，不影响；第 8 步前可以核对。
 4. **改私有**：
 
    ```sql
