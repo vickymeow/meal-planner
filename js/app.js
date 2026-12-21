@@ -471,7 +471,9 @@
   function dishMedia(name, cls) {
     var src = photoSrc(name);
     if (!src) return tileHTML(name, cls);
-    return '<img class="dish-photo ' + (cls || "") + (photoView(name) === "raw" ? " is-raw" : "") + '" src="' + esc(src) + '" alt="' + esc(name) + '"' + (EAGER_CLS[cls] ? "" : ' loading="lazy"') + ' decoding="async" data-dish="' + esc(name) + '" data-cls="' + esc(cls || "") + '">';
+    // 小红书导入的封面（from: "xhs"）：整张方图常带大标题字，首页和回望里放进圆盘框、取中间（Vicky #149715 ①）
+    var pr = S.get("photo:" + name), xhs = !ui.samplePlates && pr && pr.from === "xhs" && !pr.cutPath;
+    return '<img class="dish-photo ' + (cls || "") + (xhs ? " xhs" : "") + (photoView(name) === "raw" ? " is-raw" : "") + '" src="' + esc(src) + '" alt="' + esc(name) + '"' + (EAGER_CLS[cls] ? "" : ' loading="lazy"') + ' decoding="async" data-dish="' + esc(name) + '" data-cls="' + esc(cls || "") + '">';
   }
   // 首页盘子：图加载完之前下面垫一张浅色盘子（.hm-plate::before），加载完标 .ld 收掉；加载失败照旧换成暖色块
   function markPlateLoaded(img) { var b = img && img.closest && img.closest(".hm-plate"); if (b) b.classList.add("ld"); }
@@ -1673,7 +1675,8 @@
   }
   window.__mpLunar = lunarText; // 给 smoke 核农历用
   function fullDateText(id) { var d = dayInfo(id); return (d.rel ? d.rel + "　" : "") + cnNum(d.date.getMonth() + 1) + "月" + cnNum(d.date.getDate()) + "　" + d.short; }
-  function wishLine(w) { return pname(w.person) + " " + craveOf(w.level || 1).label + (w.note ? "，" + w.note : ""); }
+  // 备注不再接在「谁 多想吃」后面（Vicky #149715 ③：「Vicky 超想吃，早餐吃」读着像这道菜早餐吃），单独一行写「备注：…」
+  function wishLine(w) { return pname(w.person) + " " + craveOf(w.level || 1).label; }
   function wishGroups(list) { var o = {}, out = []; list.forEach(function (w) { if (!o[w.dish]) { o[w.dish] = []; out.push(o[w.dish]); } o[w.dish].push(w); }); return out; }
   // 妈妈「改日再说」：这道菜所有人的想吃一起挪走 / 拿回来
   function laterAll(name, on) {
@@ -1737,7 +1740,8 @@
     function row(ws, isLater) {
       var n = ws[0].dish, pd = plannedDay(n), mine = ws.filter(function (w) { return w.person === ui.me; })[0];
       return '<div class="hm-w"><button type="button" class="hm-w-pic" data-act="recipe" data-name="' + attr(n) + '" aria-label="看' + attr(n) + '的做法">' + dishMedia(n, "hm-w-pl") + "</button>" +
-        '<div class="hm-w-main"><b>' + esc(n) + newTag(n) + "</b>" + ws.map(function (w) { return "<small>" + esc(wishLine(w)) + "</small>" + (w.msg ? '<small class="hm-th">「' + esc(w.msg) + "」</small>" : ""); }).join("") +
+        // 这道菜是哪一餐，只在菜名旁边写一次（心愿这一块都是晚饭）
+        '<div class="hm-w-main"><b>' + esc(n) + newTag(n) + '<span class="hm-meal">晚饭</span></b>' + ws.map(function (w) { return "<small>" + esc(wishLine(w)) + "</small>" + (w.note ? '<small class="hm-nt">备注：' + esc(w.note) + "</small>" : "") + (w.msg ? '<small class="hm-th">「' + esc(w.msg) + "」</small>" : ""); }).join("") +
         (pd ? '<small class="hm-pd">已排在' + esc(dayName(pd)) + "</small>" : "") +
         (mom ? '<button type="button" class="hm-lk sm" data-act="' + (isLater ? "unlater" : "later") + '" data-name="' + attr(n) + '">' + (isLater ? "拿回来" : "改日再说") + "</button>"
           : mine ? '<button type="button" class="hm-lk sm" data-act="note" data-id="' + attr(mine.id) + '">' + (mine.note ? "改备注" : "加备注") + "</button>" +
@@ -1942,7 +1946,7 @@
     if (past) h += '<div id="hm-guest-slot" hidden></div>';
     else h += '<section class="hm-cd hm-din"><h2 class="hm-hd">谁来吃<span>' + cnPeople(totalPeople(id)) + '人</span></h2><div class="hm-r hm-who"><div class="hm-avs">' +
       peopleInOrder().map(function (p) {
-        var off = !isHome(id, p.id), inner = avatarHTML(p) + "<small>" + esc(p.id === ui.me ? "我" : p.name) + "</small>";
+        var off = !isHome(id, p.id), inner = avatarHTML(p) + "<small>" + esc(p.id === ui.me ? "我" : p.name) + (off ? '<i class="hm-off">不在家</i>' : "") + "</small>";
         return p.id === ui.me ? '<button type="button" class="hm-av' + (off ? " off" : "") + '" data-act="home" aria-pressed="' + !off + '" aria-label="' + attr("我" + dayName(id) + "晚饭" + (off ? "不在家，点一下改成在家" : "在家，点一下改成不在家")) + '">' + inner + "</button>"
           : '<span class="hm-av' + (off ? " off" : "") + '" aria-label="' + attr(p.name + (off ? "不在家" : "在家")) + '">' + inner + "</span>";
       }).join("") + "</div></div>" +

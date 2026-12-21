@@ -9,7 +9,10 @@
   pointer-events: none;
 }
 .bottom-nav.nv2 > * { pointer-events: auto; }
-.view .screen-scroll { padding-bottom: calc(120px + env(safe-area-inset-bottom)) !important; }
+/* Vicky #149715：底栏浮在内容上，滚到屏幕最下面的那一排（比如家人头像）会被压住半截。
+   改成：可以滚的那块到底栏上面就停（.view 底下留出底栏的高度），内容永远不会跑到底栏下面；底栏样子不变 */
+.view { margin-bottom: calc(84px + env(safe-area-inset-bottom)); }
+.view .screen-scroll { padding-bottom: 28px !important; }
 .nv2 .nv-pill {
   flex: 1; min-width: 0; display: flex; justify-content: space-around; padding: 4px; border-radius: 32px;
   background: rgba(255, 250, 240, .86); -webkit-backdrop-filter: blur(22px) saturate(1.8); backdrop-filter: blur(22px) saturate(1.8);

@@ -1752,6 +1752,75 @@ await syncBoth(C, M);
   await C.screenshot({ path: `${SHOTS}/31-bf-sticky.png` });
   await C.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
 }
+// —— Vicky #149715 ②：家人头像那一排不能被底栏压住；首页滚到底，最后一块也在底栏上面 ——
+{
+  const measure = (p) => p.evaluate(() => {
+    const nav = document.querySelector(".bottom-nav.nv2 .nv-pill") || document.querySelector(".bottom-nav");
+    const navTop = nav.getBoundingClientRect().top;
+    const sc = document.querySelector("#view-home .screen-scroll");
+    const out = {};
+    // 谁来吃那排头像滚到正好露出来的位置时，整排都在底栏上面
+    const avs = document.querySelector("#home-root .hm-din .hm-avs");
+    if (avs) { avs.scrollIntoView({ block: "end" }); out.avBottom = Math.round(avs.getBoundingClientRect().bottom); }
+    sc.scrollTop = sc.scrollHeight;
+    const kids = [...document.querySelectorAll("#home-root .hm-p > *")].filter((e) => e.offsetParent);
+    out.lastBottom = Math.round(kids[kids.length - 1].getBoundingClientRect().bottom);
+    out.navTop = Math.round(navTop);
+    return out;
+  });
+  for (const [nm, p] of [["妈妈", M], ["小陈", C]]) {
+    await p.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+    await p.click("#nav-today"); await p.waitForTimeout(250);
+    // 找一天有「谁来吃」的（过去的日子没有这一块）
+    for (let k = 0; k < 7 && !(await p.locator("#home-root .hm-din .hm-avs").count()); k++) { await p.locator("#home-root .hm-days button").nth(k).click(); await p.waitForTimeout(200); }
+    const m = await measure(p);
+    check(`头像不被底栏挡（${nm}）：谁来吃那排滚出来时整排在底栏上面，滚到底最后一块也在底栏上面`, m.avBottom <= m.navTop - 4 && m.lastBottom <= m.navTop - 4, JSON.stringify(m));
+  }
+}
+// —— Vicky #149709、#149715：改前改后截图（改前用注入旧样式的办法重现，同一页同一份数据）——
+{
+  const d0 = await M.evaluate(() => { const t = new Date(); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); });
+  const saved = await M.evaluate((d) => {
+    const o = { dn: MPStore.get("dinner:" + d), home: MPStore.get("home:" + d + ":chen") };
+    MPStore.put("dish:海鲜葱饼测试", { name: "海鲜葱饼测试", meal: "dinner", cat: "egg", ings: ["面粉"], steps: ["煎"], order: 1 });
+    MPStore.put("photo:海鲜葱饼测试", { src: location.origin + "/photos/samples/xhs-cover.svg", from: "xhs", t: Date.now() });
+    MPStore.put("dinner:" + d, { dishes: ["海鲜葱饼测试"] });
+    MPStore.put("home:" + d + ":chen", { bf: false, dn: false, v: true });
+    MPStore.put("wish:葱饼测试", { person: "vicky", dish: "葱饼备注测试", level: 3, note: "早餐吃", t: 1 });
+    return o;
+  }, d0);
+  await M.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+  await M.click("#nav-today"); await M.waitForTimeout(150);
+  await M.locator("#home-root .hm-days button").nth(0).click(); await M.waitForTimeout(600);
+  // ① 小红书封面：改前（整张方图淡四角）→ 改后（圆盘框、取中间）
+  const OLD_XHS = '#view-home .hm-plate:has(img.hm-pl.xhs){aspect-ratio:auto!important;border-radius:0!important;overflow:visible!important;box-shadow:none!important;background:none!important}#view-home .hm-plate img.hm-pl.xhs{transform:none!important;height:auto!important;aspect-ratio:auto!important;object-fit:contain!important;-webkit-mask-image:radial-gradient(closest-side,#000 62%,transparent 100%)!important;mask-image:radial-gradient(closest-side,#000 62%,transparent 100%)!important}';
+  const st1 = await M.addStyleTag({ content: OLD_XHS });
+  await M.screenshot({ path: `${SHOTS}/32a-xhs-before.png` });
+  await st1.evaluate((n) => n.remove());
+  await M.waitForTimeout(150);
+  await M.screenshot({ path: `${SHOTS}/32b-xhs-after.png` });
+  check("小红书封面：首页里放进圆盘框（圆形、取中间、不是整张方图）", await M.evaluate(() => { const i = document.querySelector('#home-root .hm-plate img.hm-pl.xhs'); if (!i) return false; const b = i.closest(".hm-plate"), s = getComputedStyle(b); return s.borderRadius === "50%" && s.overflow === "hidden" && getComputedStyle(i).objectFit === "cover"; }));
+  // 谁来吃：改前（不在家的头像变黑白、名字划掉）→ 改后（原色、名字下面写「不在家」）
+  await M.evaluate(() => document.querySelector("#home-root .hm-din")?.scrollIntoView({ block: "center" }));
+  const st2 = await M.addStyleTag({ content: ".hm-av.off .avatar{filter:grayscale(1);opacity:.4}.hm-av.off small{text-decoration:line-through}.hm-av small .hm-off{display:none!important}" });
+  await M.screenshot({ path: `${SHOTS}/33a-away-before.png` });
+  await st2.evaluate((n) => n.remove());
+  await M.waitForTimeout(100);
+  await M.screenshot({ path: `${SHOTS}/33b-away-after.png` });
+  const away = await M.evaluate(() => { const a = [...document.querySelectorAll("#home-root .hm-av.off")]; return a.map((x) => ({ f: getComputedStyle(x.querySelector(".avatar")).filter, td: getComputedStyle(x.querySelector("small")).textDecorationLine, t: x.innerText.replace(/\n/g, " ") })); });
+  check("不在家：头像原色、名字不划线，名字下面写「不在家」", away.length >= 1 && away.every((a) => a.f === "none" && a.td === "none" && /不在家/.test(a.t)), JSON.stringify(away));
+  // 心愿：备注单独一行，菜名旁边写一次「晚饭」
+  await M.evaluate(() => document.querySelector("#home-root .hm-wi")?.scrollIntoView({ block: "center" }));
+  await M.waitForTimeout(100);
+  const wl = await M.evaluate(() => { const r = [...document.querySelectorAll("#home-root .hm-w")].find((x) => /葱饼备注测试/.test(x.innerText)); return r ? r.innerText.replace(/\n/g, " | ") : ""; });
+  await M.screenshot({ path: `${SHOTS}/34-wish-note.png` });
+  check("心愿：「Vicky 超想吃」后面不再接备注，备注单独写「备注：早餐吃」，菜名旁边写一次「晚饭」", /Vicky 超想吃 \|/.test(wl) && !/超想吃，/.test(wl) && /备注：早餐吃/.test(wl) && (wl.match(/晚饭/g) || []).length === 1, wl);
+  await M.evaluate(([d, o]) => {
+    MPStore.del("dish:海鲜葱饼测试"); MPStore.del("photo:海鲜葱饼测试"); MPStore.del("wish:葱饼测试");
+    if (o.dn) MPStore.put("dinner:" + d, o.dn); else MPStore.del("dinner:" + d);
+    if (o.home) MPStore.put("home:" + d + ":chen", o.home); else MPStore.del("home:" + d + ":chen");
+  }, [d0, saved]);
+}
 // 全 app 不用 emoji（小管家 #149659）：两部手机把每一页都切一遍，整页文字（含收起的）里不能有 emoji；✓ ✕ › 这类文字符号不算
 {
   const EMO = "[\\u{1F000}-\\u{1FAFF}\\u{2300}-\\u{23FF}\\u{2600}-\\u{2712}\\u{2714}\\u{2716}-\\u{27BF}\\u{2B00}-\\u{2BFF}\\u{FE0F}]";

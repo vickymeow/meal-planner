@@ -105,6 +105,14 @@
   box-shadow: 0 2px 3px #5a3a1a30, 7px 13px 20px #5a3a1a3d;
 }
 #view-home .hm-plate.ld::before { display: none; }
+/* 小红书导入的封面（.xhs）：整张方图、常带大标题字，淡四角看不出是盘子（Vicky #149715 ①）。
+   放进统一的圆盘框：圆形裁、取中间放大 1.35 倍（封面边上的标题字裁出去），外面一圈盘沿 */
+#view-home .hm-plate:has(img.hm-pl.xhs), #view-album .cv-pl:has(img.al-pl.xhs), #view-album .dy-pl:has(img.al-pl.xhs) { aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: #f7f0e2; box-shadow: 0 0 0 9px #fbf7ee, 0 0 0 10px #e3d6bd, 7px 13px 22px #5a3a1a4d; }
+#view-album .dy-pl:has(img.al-pl.xhs) { height: auto !important; width: 70% !important; left: 15% !important; }
+#view-home .hm-plate img.hm-pl.xhs, #view-album img.al-pl.xhs {
+  width: 100% !important; height: 100% !important; max-height: none !important; aspect-ratio: 1 !important; object-fit: cover !important; object-position: 50% 58%;
+  transform: scale(1.35); border-radius: 0 !important; -webkit-mask-image: none !important; mask-image: none !important; box-shadow: none !important;
+}
 #view-home .hm-plate img.hm-pl:not(.cut) { position: relative; z-index: 1; max-height: 100%; }
 
 /* 返工⑩「趁热」：成品照片渐隐进纸里，竖排标题垫纯纸色 */

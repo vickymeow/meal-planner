@@ -114,8 +114,11 @@
 .hm-av { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 44px; border: 0; background: none; padding: 0; }
 .hm-av .avatar { width: 40px; height: 40px; font-size: 16px; }
 .hm-av small { font-size: 12px; color: var(--hm-mut); line-height: 1.2; }
-.hm-av.off .avatar { filter: grayscale(1); opacity: .4; }
-.hm-av.off small { text-decoration: line-through; }
+/* 心愿：菜名旁边小字写一次「晚饭」；备注单独一行（Vicky #149715 ③） */
+.hm-w-main b .hm-meal { display: inline-block; margin-left: 8px; font-size: 13px; font-weight: 400; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; letter-spacing: 0; white-space: nowrap; color: var(--hm-mut); vertical-align: 3px; }
+.hm-w-main .hm-nt { color: var(--hm-mut); }
+/* 不在家吃：头像保持原色、名字不划线，名字下面一行小字「不在家」（Vicky #149709） */
+.hm-av small .hm-off { display: block; font-style: normal; font-size: 11px; color: #b8321f; line-height: 1.2; }
 button.hm-av .avatar { box-shadow: 0 0 0 2px #fbf1de, 0 0 0 4px #b8321f66; }
 .hm-g b { font-family: var(--hm-serif); }
 button.hm-g { color: inherit; font-family: inherit; cursor: pointer; }
@@ -137,7 +140,7 @@ button.hm-g { color: inherit; font-family: inherit; cursor: pointer; }
 #view-home.is-mom .hm-whob { font-size: 17px; }
 .hm-whob .hm-sav { width: 28px; height: 28px; font-size: 12px; border-width: 1.5px; }
 .hm-whob em { font-style: normal; background: var(--hm-tint); color: var(--hm-ac); font-size: 13px; padding: 1px 7px; border-radius: 3px; }
-.hm-whob.off .hm-sav { filter: grayscale(1); opacity: .45; }
+/* 不用备 / 还没点：头像保持原色，旁边的小字（不在家、不吃）说明就够了（Vicky #149709） */
 .hm-mb { width: 100%; border-left: 0; border-right: 0; border-bottom: 0; background: none; text-align: left; font-size: inherit; }
 .hm-mb .hm-bl-pl + .hm-bl-pl { margin-left: -26px; }
 .hm-mb p { display: block; color: var(--hm-mut); font-size: 15px; margin-top: 2px; }
