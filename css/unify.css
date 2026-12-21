@@ -203,7 +203,7 @@
 #view-menu .row-acts { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; margin: 0 !important; }
 #view-menu .row-acts .mini-btn { min-height: 36px; padding: 0 12px !important; border-radius: 18px !important; border: 1px solid var(--u-line) !important; background: var(--u-paper) !important; box-shadow: none !important; color: var(--u-ac) !important; font: 600 14px inherit !important; }
 #view-menu .menu-row.out { opacity: .6; }
-#view-menu .menu-row.wanted .mn-name::before { content: "♥ "; color: #b8321f; font-size: 14px; }
+#view-menu .menu-row.wanted .mn-name::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 6px 3px 0; border-radius: 50%; background: #b8321f; vertical-align: middle; }
 .rec-del { color: #b8321f !important; }
 .mn-qhint { grid-column: 1 / -1; color: var(--u-mut); font-size: 14px; margin: -4px 0 2px; }
 

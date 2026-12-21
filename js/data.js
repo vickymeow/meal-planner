@@ -11,24 +11,25 @@
   // 菜谱分类：按主料分，一道菜可以在好几类里（比如番茄炒蛋 = 蛋 + 瓜果）。分类是按菜名和主料自动算的。
   var CATS = [
     { id: "all", label: "全部" },
-    { id: "pork", label: "🐷 猪肉" },
-    { id: "beef", label: "🐮 牛羊肉" },
-    { id: "chicken", label: "🐔 鸡鸭" },
-    { id: "fish", label: "🐟 鱼" },
-    { id: "shrimp", label: "🦐 虾蟹" },
-    { id: "egg", label: "🥚 蛋" },
-    { id: "tofu", label: "⬜ 豆腐豆浆" },
-    { id: "leafy", label: "🥬 青菜" },
-    { id: "root", label: "🥕 瓜果根茎" },
-    { id: "soup", label: "🍲 汤" },
-    { id: "staple", label: "🍚 主食" }
+    { id: "pork", label: "猪肉" },
+    { id: "beef", label: "牛羊肉" },
+    { id: "chicken", label: "鸡鸭" },
+    { id: "fish", label: "鱼" },
+    { id: "shrimp", label: "虾蟹" },
+    { id: "egg", label: "蛋" },
+    { id: "tofu", label: "豆腐豆浆" },
+    { id: "leafy", label: "青菜" },
+    { id: "root", label: "瓜果根茎" },
+    { id: "soup", label: "汤" },
+    { id: "staple", label: "主食" }
   ];
-  var CAT_EMOJI = { pork: "🐷", beef: "🐮", chicken: "🐔", fish: "🐟", shrimp: "🦐", egg: "🥚", tofu: "⬜", leafy: "🥬", root: "🥕", soup: "🍲", staple: "🍚" };
+  // 全 app 不用 emoji（Vicky，小管家 #149659）：没照片、菜名也空的时候，菜块上写一个字
+  var CAT_EMOJI = { pork: "猪", beef: "牛", chicken: "鸡", fish: "鱼", shrimp: "虾", egg: "蛋", tofu: "豆", leafy: "菜", root: "蔬", soup: "汤", staple: "饭" };
 
   var CRAVES = [
-    { level: 1, emoji: "😊", label: "想吃", desc: "有空做就行" },
-    { level: 2, emoji: "😊😊", label: "很想吃", desc: "这几天就想吃到" },
-    { level: 3, emoji: "❤️❤️❤️", label: "超想吃", desc: "最想先吃这道" }
+    { level: 1, label: "想吃", desc: "有空做就行" },
+    { level: 2, label: "很想吃", desc: "这几天就想吃到" },
+    { level: 3, label: "超想吃", desc: "最想先吃这道" }
   ];
 
   // 早饭特别选项：不是菜，是一种选择

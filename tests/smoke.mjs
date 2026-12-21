@@ -894,7 +894,7 @@ await syncBoth(C, M);
 check("新早饭不定进哪天，也还不在早饭菜谱里", !/生煎包/.test(await C.locator("#fam-breakfast").innerText()) && db.get("dish:生煎包").data.stock === "wish");
 await toWeek(M); await M.click("#tab-plan"); await M.waitForTimeout(150);
 const bfChip = M.locator("#wishes .chip", { hasText: "生煎包" });
-check("妈妈在「大家最近想吃」里看到生煎包，带早饭标记", /🌅 早饭/.test(await bfChip.innerText()));
+check("妈妈在「大家最近想吃」里看到生煎包，带早饭标记", (await bfChip.locator(".bf-wish-tag").innerText()).trim() === "早饭");
 await bfChip.click();
 check("点开有「加到买菜清单」和「家里有了」", /加到买菜清单/.test(await M.locator(".sheet").innerText()) && /家里有了/.test(await M.locator(".sheet").innerText()));
 await M.locator(".sheet .sheet-cta").click(); await M.waitForTimeout(200);
@@ -1647,6 +1647,20 @@ check("原片 / 成片：有抠好的图时，原片显示原图、成片显示�
 check("原片 / 成片：切回成片后原图路径还在记录里", await C.evaluate(() => (MPStore.get("photo:红烧带鱼") || {}).path === "f0123456789abcdef01234567/raw-fish.jpg"));
 await C.evaluate(() => { document.querySelector("#sheet-wrap")?.classList.remove("open"); MPStore.del("photo:红烧带鱼"); MPStore.del("photoview:红烧带鱼"); });
 await syncBoth(C, M);
+// 全 app 不用 emoji（小管家 #149659）：两部手机把每一页都切一遍，整页文字（含收起的）里不能有 emoji；✓ ✕ › 这类文字符号不算
+{
+  const EMO = "[\\u{1F000}-\\u{1FAFF}\\u{2300}-\\u{23FF}\\u{2600}-\\u{2712}\\u{2714}\\u{2716}-\\u{27BF}\\u{2B00}-\\u{2BFF}\\u{FE0F}]";
+  const found = [];
+  for (const p of [M, C]) {
+    await p.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+    for (const nav of ["#nav-today", "#nav-album", "#nav-menu", "#nav-buy"]) {
+      await p.click(nav); await p.waitForTimeout(200);
+      const hits = await p.evaluate((re) => (document.body.textContent.match(new RegExp(re, "gu")) || []), EMO);
+      if (hits.length) found.push(nav + "：" + [...new Set(hits)].join(""));
+    }
+  }
+  check("全 app 没有 emoji：首页、回望、菜谱、买菜两部手机都查过", found.length === 0, found.join(" | "));
+}
 check("妈妈手机没有脚本报错", mom.errors.length === 0, mom.errors.join(" | "));
 // 「生成期间手动加图」那条故意让服务端回 409 stale，浏览器会记一条加载失败，这一条不算脚本报错（只排除一条）
 const chenErrs = chen.errors.slice(); const i409 = chenErrs.findIndex((e) => /409 \(Conflict\)/.test(e)); if (i409 !== -1) chenErrs.splice(i409, 1);
