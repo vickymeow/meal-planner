@@ -599,7 +599,7 @@ const fishText = await M.locator("#menu-list").innerText();
 check("点「鱼」列出鱼的做法", ["清蒸鲈鱼", "红烧带鱼", "松鼠桂鱼", "鱼头豆腐汤"].every((n) => fishText.includes(n)) && !fishText.includes("红烧肉"));
 await M.locator(".menu-row", { hasText: "红烧带鱼" }).locator(".mn-name").click();
 const recBtns = await M.locator(".sheet .rec-grid .mini-btn").allInnerTexts();
-check("做法页下面的小按钮：先改内容再改照片，两个一排", /改配料做法/.test(recBtns[0]) && /写详细点/.test(recBtns[1]) && /换照片/.test(recBtns[2]), recBtns.join(" | "));
+check("做法页下面的小按钮：先改内容再改照片，两个一排", /改早晚饭、配料做法/.test(recBtns[0]) && /写详细点/.test(recBtns[1]) && /换照片/.test(recBtns[2]), recBtns.join(" | "));
 // Codex #140675：做法页首屏就有关闭；主操作（定哪几天）在上面；改菜、换图、删除收进「更多」
 check("做法页顶上常驻「关闭」，首屏看得到", await M.locator(".sheet .rec-close").isVisible() && await M.evaluate(() => document.querySelector(".sheet .rec-close").getBoundingClientRect().top < innerHeight / 2));
 check("做法页：定哪几天在配料上面；改菜换图删除收在「更多」里", await M.evaluate(() => { const s = document.querySelector(".sheet"); const days = s.querySelector(".g-day-row"), ing = s.querySelector(".ing-list"); return !!days && !!ing && (days.compareDocumentPosition(ing) & 4) > 0; }) && !(await M.locator(".sheet .rec-grid").isVisible()) && await M.locator(".sheet .rec-more").isVisible());
@@ -1676,6 +1676,82 @@ check("原片 / 成片：有抠好的图时，原片显示原图、成片显示�
 check("原片 / 成片：切回成片后原图路径还在记录里", await C.evaluate(() => (MPStore.get("photo:红烧带鱼") || {}).path === "f0123456789abcdef01234567/raw-fish.jpg"));
 await C.evaluate(() => { document.querySelector("#sheet-wrap")?.classList.remove("open"); MPStore.del("photo:红烧带鱼"); MPStore.del("photoview:红烧带鱼"); });
 await syncBoth(C, M);
+// —— Vicky #149681：想吃再点一下就取消，刷新后也是取消的 ——
+{
+  await C.evaluate(() => { document.querySelector("#sheet-wrap")?.classList.remove("open"); MPStore.list("wish:").filter((x) => x.data.person === "chen" && x.data.dish === "红烧带鱼").forEach((x) => MPStore.del(x.id)); });
+  await C.click("#nav-menu"); await C.waitForTimeout(200);
+  await C.locator("#menu-tabs button", { hasText: "晚饭" }).click(); await C.waitForTimeout(150);
+  const wantBtn = () => C.locator("#menu-list .menu-row", { hasText: "红烧带鱼" }).first().locator(".want-btn");
+  await wantBtn().click(); await C.waitForTimeout(150);
+  await C.locator(".sheet .crave-btn").first().click(); await C.waitForTimeout(250);
+  const hasWish = () => C.evaluate(() => MPStore.list("wish:").some((x) => x.data.person === "chen" && x.data.dish === "红烧带鱼"));
+  const t1 = await wantBtn().innerText();
+  check("想吃：点了以后菜谱里的按钮变成「已想吃 · 取消」", (await hasWish()) && /已想吃/.test(t1), t1);
+  await wantBtn().click(); await C.waitForTimeout(250);
+  await syncBoth(C, M); await C.reload(); await C.waitForTimeout(700);
+  check("想吃：再点一下就取消，刷新后还是取消的", !(await hasWish()), "");
+  // 做法页那个按钮也能取消
+  await C.click("#nav-menu"); await C.waitForTimeout(200);
+  await C.locator("#menu-tabs button", { hasText: "晚饭" }).click(); await C.waitForTimeout(150);
+  await C.locator("#menu-list .menu-row", { hasText: "红烧带鱼" }).first().click(); await C.waitForTimeout(250);
+  await C.locator(".sheet .sheet-cta", { hasText: "我想吃这道" }).click(); await C.waitForTimeout(150);
+  await C.locator(".sheet .crave-btn").first().click(); await C.waitForTimeout(250);
+  await C.locator("#menu-list .menu-row", { hasText: "红烧带鱼" }).first().click(); await C.waitForTimeout(250);
+  const cta = C.locator(".sheet .sheet-cta", { hasText: "已想吃" });
+  check("想吃：做法页上点过的写「已想吃 · 点一下取消」", (await cta.count()) === 1);
+  await cta.click(); await C.waitForTimeout(250);
+  check("想吃：做法页上再点一下也取消了", !(await hasWish()) && (await C.locator(".sheet .sheet-cta", { hasText: "我想吃这道" }).count()) === 1);
+  await C.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+}
+// —— Vicky #149683、#149691：加菜能选早饭 / 晚饭；已有的菜能改成另一餐，原来那餐不再出现，买菜清单跟着对 ——
+{
+  await M.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+  await M.click("#nav-menu"); await M.waitForTimeout(200);
+  await M.locator("#menu-tabs button", { hasText: "早饭" }).click(); await M.waitForTimeout(150);
+  await M.click("#menu-plus"); await M.waitForTimeout(100);
+  await M.click("#menu-add-btn"); await M.waitForTimeout(200);
+  check("加菜：在早饭那栏点「＋」，默认选的是早饭", /早饭/.test(await M.locator(".sheet .meal-pick button.on").innerText()));
+  // 菜名里别带「早饭」「明天」这类字：会被当成一句话交给语音助手理解
+  await M.fill('.sheet input[aria-label="新菜的名字"]', "测试芝麻饼");
+  await M.locator(".sheet .sheet-cta", { hasText: "下一步" }).click(); await M.waitForTimeout(150);
+  await M.locator(".sheet button", { hasText: "对，就这样" }).first().click(); await M.waitForTimeout(250);
+  check("加菜：选早饭加的菜，进的是早饭菜谱", await M.evaluate(() => (MPStore.get("dish:测试芝麻饼") || {}).meal === "breakfast"), await M.evaluate(() => JSON.stringify(MPStore.get("dish:测试芝麻饼"))));
+  // 已有的晚饭菜改成早饭：明天晚饭里排了它，改完明天晚饭不再有、买菜清单也不再算它的料
+  const d1 = await M.evaluate(() => { const t = new Date(); t.setDate(t.getDate() + 1); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); });
+  await M.evaluate((d) => {
+    MPStore.put("dish:改餐测试菜", { name: "改餐测试菜", meal: "dinner", cat: "egg", ings: ["改餐专用料 2 个"], steps: ["炒"], order: 1 });
+    const o = MPStore.get("dinner:" + d); MPStore.put("dinner:" + d, { dishes: ((o && o.dishes) || []).filter((n) => n !== "改餐测试菜").concat(["改餐测试菜"]) });
+  }, d1);
+  await M.waitForTimeout(200);
+  await M.click("#nav-buy"); await M.waitForTimeout(200);
+  if (!(await M.locator("#buy-list").isVisible())) await M.click("#buy-toggle");
+  const before = /改餐专用料/.test(await M.locator("#buy-list").innerText());
+  await M.click("#nav-menu"); await M.waitForTimeout(200);
+  await M.locator("#menu-tabs button", { hasText: "晚饭" }).click(); await M.waitForTimeout(150);
+  await M.locator("#menu-list .menu-row", { hasText: "改餐测试菜" }).first().click(); await M.waitForTimeout(250);
+  if (!(await M.locator(".sheet .rec-grid").isVisible())) await M.locator(".sheet .rec-more").click();
+  await M.locator(".sheet .mini-btn", { hasText: "改早晚饭" }).click(); await M.waitForTimeout(200);
+  await M.locator(".sheet .meal-pick button", { hasText: "早饭" }).click();
+  await M.locator(".sheet .sheet-cta", { hasText: "存好" }).click(); await M.waitForTimeout(300);
+  const after = await M.evaluate((d) => ({ meal: (MPStore.get("dish:改餐测试菜") || {}).meal, inDinner: ((MPStore.get("dinner:" + d) || {}).dishes || []).includes("改餐测试菜") }), d1);
+  check("改餐：晚饭菜改成早饭，菜谱里换到早饭那栏，明天晚饭里不再有它", after.meal === "breakfast" && !after.inDinner, JSON.stringify(after));
+  await M.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+  await M.click("#nav-buy"); await M.waitForTimeout(200);
+  if (!(await M.locator("#buy-list").isVisible())) await M.click("#buy-toggle").catch(() => {});
+  check("改餐：买菜清单跟着变（改之前有它的料，改之后没有）", before && !/改餐专用料/.test(await M.locator("#buy-list").innerText().catch(() => "")));
+  await M.evaluate(() => { MPStore.del("dish:改餐测试菜"); MPStore.del("dish:测试芝麻饼"); });
+}
+// —— Vicky #149685：选早饭的单子长了，「就这些」一直浮在底部看得见 ——
+{
+  await C.click("#nav-today"); await C.waitForTimeout(200);
+  await C.locator("#home-root .hm-days button").nth(2).click(); await C.waitForTimeout(200);
+  await C.locator('#home-root .hm-mb[data-act="bf"]').click(); await C.waitForTimeout(300);
+  await C.locator(".sheet .pick-card").first().click(); await C.waitForTimeout(150);
+  const pos = await C.evaluate(() => { const s = document.querySelector(".sheet"), b = document.querySelector(".sheet .bf-save"); s.scrollTop = 0; const r = b.getBoundingClientRect(), sr = s.getBoundingClientRect(); return { long: s.scrollHeight > s.clientHeight + 40, top: Math.round(r.top), bottom: Math.round(r.bottom), sheetBottom: Math.round(sr.bottom), vh: innerHeight }; });
+  check("选早饭：单子长的时候，没滚到底「就这些」也在屏幕里", pos.long && pos.top >= 0 && pos.bottom <= Math.min(pos.vh, pos.sheetBottom) + 1, JSON.stringify(pos));
+  await C.screenshot({ path: `${SHOTS}/31-bf-sticky.png` });
+  await C.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+}
 // 全 app 不用 emoji（小管家 #149659）：两部手机把每一页都切一遍，整页文字（含收起的）里不能有 emoji；✓ ✕ › 这类文字符号不算
 {
   const EMO = "[\\u{1F000}-\\u{1FAFF}\\u{2300}-\\u{23FF}\\u{2600}-\\u{2712}\\u{2714}\\u{2716}-\\u{27BF}\\u{2B00}-\\u{2BFF}\\u{FE0F}]";

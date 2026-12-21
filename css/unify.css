@@ -246,4 +246,16 @@
 /* 买菜页「共享购物清单」：去掉旧的浅蓝标题条和彩色顶边，跟首页一样纸色、细线（走查截图 5、11） */
 #view-buy .sec.card-sec { background: none !important; border: 0 !important; border-top: 1px solid var(--u-line) !important; box-shadow: none !important; border-radius: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }
 #view-buy .sec.card-sec > .sec-title { background: none !important; margin: 0 0 10px !important; padding: 14px 0 6px !important; border-radius: 0 !important; border-bottom: 0 !important; }
+/* 选早饭的「就这些」：贴在单子底部，单子长也一直看得见（Vicky #149685） */
+.sheet .sheet-cta.bf-save { position: sticky; bottom: 0; z-index: 6; margin-top: 12px; box-shadow: 0 -8px 18px #fbf6ea, 0 6px 14px #5a3a1a33 !important; }
+.sheet .sheet-cta.bf-save:disabled { background: #b9b29d !important; }
+/* 加菜、改菜：这道是 早饭 / 晚饭（Vicky #149683、#149691） */
+.sheet .meal-pick { display: flex; align-items: center; gap: 12px; margin: 12px 0 4px; }
+.sheet .meal-pick-l { font: 600 16px var(--u-serif); color: var(--u-ink); }
+.sheet .meal-pick .meal-toggle { margin: 0; }
+.sheet .meal-toggle button { min-height: 44px; padding: 0 22px; border-radius: 22px !important; background: var(--u-paper) !important; border: 1.5px solid var(--u-line) !important; color: var(--u-ink) !important; font-size: 17px; }
+.sheet .meal-toggle button.on { background: var(--u-ac) !important; border-color: var(--u-ac) !important; color: #fffaf0 !important; }
+/* 已想吃：浅色描边，跟「我想吃这道」分得开，一看就是「点了，再点取消」（Vicky #149681） */
+.sheet .sheet-cta.on { background: var(--u-paper) !important; color: var(--u-ac) !important; border: 1.5px solid var(--u-ac) !important; }
+#view-menu .want-btn.on { background: var(--u-ac) !important; color: #fffaf0 !important; border-color: var(--u-ac) !important; }
 .sheet .rec-view[aria-pressed="true"] { background: var(--u-ac) !important; color: #fffaf0 !important; border-color: var(--u-ac) !important; }
