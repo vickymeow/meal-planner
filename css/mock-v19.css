@@ -522,7 +522,7 @@ button, [role="button"], select, summary, input:not([type="checkbox"], [type="ra
 
       /* day header */
       .day-when{ display:inline-flex; align-items:center; gap:6px; background:#fdebd7; color:#b84a1f; border:1px solid #f6d3a8; border-radius:999px; padding:5px 12px; font-size:14px; letter-spacing:.08em; }
-      .day-when::before{ content:"🏠"; font-size:14px; letter-spacing:0; }
+      .day-when::before{ content:none; }
       .day-date{ color:#33241a; margin-top:8px; }
       .day-note{ color:#8a715c; }
 
@@ -648,15 +648,8 @@ button, [role="button"], select, summary, input:not([type="checkbox"], [type="ra
       .voice-fab .vf-label{ font-size:15px !important; font-weight:900; color:#7a3b12; text-shadow:0 1px 0 rgba(255,255,255,.55); letter-spacing:.10em; margin-top:1px; }
       /* 克制的小装饰：不挡字、不抢对比 */
       .plan-card,.bf-card,.tonight-card,.wish-group{ position:relative; }
-      .plan-card.decided::after{ content:"♨"; position:absolute; top:10px; right:14px; font-size:17px; color:rgba(194,80,31,.34); pointer-events:none; }
-      .bf-card::after{ content:"🥣"; position:absolute; top:10px; right:12px; font-size:16px; opacity:.38; pointer-events:none; }
-      .tonight-card::after{ content:"🌙"; position:absolute; top:10px; right:12px; font-size:16px; opacity:.42; pointer-events:none; }
-      .wish-group::after{ content:"🌿"; position:absolute; top:10px; right:12px; font-size:14px; opacity:.34; pointer-events:none; }
+      /* 卡片角上的装饰 emoji（♨ 🥣 🌙 🌿 🧺 🍵 🌱）拿掉了：全 app 不用 emoji（小管家 #149659） */
       .chip .meal-tag::before{ content:"· "; }
-      .day-chip .dc-top::after{ content:" 🌿"; font-size:11px; opacity:.55; }
-      .buy-sum::before{ content:"🧺 "; }
-      .wish-none::before{ content:"🍵 "; opacity:.8; }
-      .m-empty::before{ content:"🌱 "; }
       .sec-title .hint::before{ content:""; }
     
       /* ===== v10: 想吃程度标签 · 节气天气暖心话 · 新话筒图标 · 全站图标 ===== */

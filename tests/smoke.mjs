@@ -140,6 +140,7 @@ async function phone(me, tz) {
     }
   });
   await ctx.route("**/image.pollinations.ai/**", (r) => r.abort()); // 测「配不出图」时的暖色方块
+  await ctx.route("**/slow.example/**", () => {}); // 一直不回的图：测「图还没来」时首页盘子还在（Vicky #149700）
   // 假的 AI：句子里带「AI测试」时假装 Qwen 听懂了；其他时候假装还没开通（走本地规则）
   await ctx.route("**/functions/v1/mp-ai", async (r) => {
     const b = JSON.parse(r.request().postData() || "{}");
@@ -239,6 +240,22 @@ const hmAll = await M.locator("#home-root").innerText();
 check("返工：首页没有「按平时四人」「还没人改」「点自己的头像」「默认做」这类说明", !/按平时|还没人改|点自己的头像|默认做/.test(hmAll));
 check("Vicky #142163：没定菜时空盘是原来的大盘子（不缩小），「选晚饭」压在盘子上", await M.evaluate(() => { const ep = document.querySelector("#home-root .hm-tb .hm-ep"), nd = document.querySelector("#home-root .hm-tb .hm-nodn.on-plate"), tb = document.querySelector("#home-root .hm-tb"); return !!ep && ep.getBoundingClientRect().width >= 280 && tb.getBoundingClientRect().height >= 400 && !!nd && tb.contains(nd); }), await M.evaluate(() => { const ep = document.querySelector("#home-root .hm-tb .hm-ep"); return ep ? Math.round(ep.getBoundingClientRect().width) + "px" : "无空盘"; }));
 await M.screenshot({ path: `${SHOTS}/29-home-empty-big.png` });
+// Vicky #149700（正式版）：妈妈选好菜后首页盘子不见了。图还没加载出来（或者一直不来）时，盘子也要在，不能是空的
+{
+  const d0 = await M.evaluate(() => { const t = new Date(); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); });
+  await M.evaluate((d) => {
+    MPStore.put("photo:慢图测试", { src: "https://slow.example/hang.jpg", ai: true, t: Date.now() });
+    MPStore.put("dinner:" + d, { dishes: ["慢图测试", "没图测试菜"] });
+  }, d0);
+  await M.click("#nav-today"); await M.waitForTimeout(150);
+  await M.locator("#home-root .hm-days button").nth(0).click(); await M.waitForTimeout(500);
+  // 量排版尺寸（offset*，不算短屏的整体缩放），跟盘子本来的宽比：高度要跟宽度差不多，不能是扁的一条
+  const sizes = await M.evaluate(() => [...document.querySelectorAll("#home-root .hm-plate")].map((b) => ({ n: b.dataset.name, h: b.offsetHeight, w: b.offsetWidth, vis: (() => { const c = b.firstElementChild; return !!c && (c.tagName !== "IMG" || getComputedStyle(b, "::before").display !== "none" || c.offsetHeight > 0); })() })));
+  await M.screenshot({ path: `${SHOTS}/30-home-plate-loading.png` });
+  check("Vicky #149700：图还没来的菜、没照片的菜，首页盘子都看得见（有盘子大小）", sizes.length === 2 && sizes.every((s) => s.w >= 150 && s.h >= s.w * 0.9 && s.vis), JSON.stringify(sizes));
+  check("Vicky #149700：首页盘子的图不用懒加载（首屏就要出）", await M.evaluate(() => [...document.querySelectorAll("#home-root .hm-plate img")].every((i) => i.loading !== "lazy")));
+  await M.evaluate((d) => { MPStore.del("photo:慢图测试"); MPStore.del("dinner:" + d); }, d0); await M.waitForTimeout(150);
+}
 check("返工：没定菜，「今天还没定菜」和「选晚饭」在首屏", /今天还没定菜/.test(await M.locator("#home-root .hm-nodn").innerText()) && await M.evaluate(() => { const b = document.querySelector('#home-root .hm-nodn [data-act="add"]').getBoundingClientRect(); return b.bottom <= innerHeight - 90; }));
 check("返工：「谁来吃」标题后写总人数，人数只说一次", /谁来吃\s*四人/.test(await M.locator("#home-root .hm-din .hm-hd").innerText()) && !/四人/.test(await M.locator("#home-root .hm-su").innerText()));
 check("返工：妈妈首页早点写「选我的早餐」", /选我的早餐/.test(await M.locator("#home-root .hm-bf").innerText()) && !/改我自己的早饭/.test(hmAll));
@@ -582,7 +599,7 @@ const fishText = await M.locator("#menu-list").innerText();
 check("点「鱼」列出鱼的做法", ["清蒸鲈鱼", "红烧带鱼", "松鼠桂鱼", "鱼头豆腐汤"].every((n) => fishText.includes(n)) && !fishText.includes("红烧肉"));
 await M.locator(".menu-row", { hasText: "红烧带鱼" }).locator(".mn-name").click();
 const recBtns = await M.locator(".sheet .rec-grid .mini-btn").allInnerTexts();
-check("做法页下面的小按钮：先改内容再改照片，两个一排", /改配料做法/.test(recBtns[0]) && /写详细点/.test(recBtns[1]) && /换照片/.test(recBtns[2]), recBtns.join(" | "));
+check("做法页下面的小按钮：先改内容再改照片，两个一排", /改早晚饭、配料做法/.test(recBtns[0]) && /写详细点/.test(recBtns[1]) && /换照片/.test(recBtns[2]), recBtns.join(" | "));
 // Codex #140675：做法页首屏就有关闭；主操作（定哪几天）在上面；改菜、换图、删除收进「更多」
 check("做法页顶上常驻「关闭」，首屏看得到", await M.locator(".sheet .rec-close").isVisible() && await M.evaluate(() => document.querySelector(".sheet .rec-close").getBoundingClientRect().top < innerHeight / 2));
 check("做法页：定哪几天在配料上面；改菜换图删除收在「更多」里", await M.evaluate(() => { const s = document.querySelector(".sheet"); const days = s.querySelector(".g-day-row"), ing = s.querySelector(".ing-list"); return !!days && !!ing && (days.compareDocumentPosition(ing) & 4) > 0; }) && !(await M.locator(".sheet .rec-grid").isVisible()) && await M.locator(".sheet .rec-more").isVisible());
@@ -894,7 +911,7 @@ await syncBoth(C, M);
 check("新早饭不定进哪天，也还不在早饭菜谱里", !/生煎包/.test(await C.locator("#fam-breakfast").innerText()) && db.get("dish:生煎包").data.stock === "wish");
 await toWeek(M); await M.click("#tab-plan"); await M.waitForTimeout(150);
 const bfChip = M.locator("#wishes .chip", { hasText: "生煎包" });
-check("妈妈在「大家最近想吃」里看到生煎包，带早饭标记", /🌅 早饭/.test(await bfChip.innerText()));
+check("妈妈在「大家最近想吃」里看到生煎包，带早饭标记", (await bfChip.locator(".bf-wish-tag").innerText()).trim() === "早饭");
 await bfChip.click();
 check("点开有「加到买菜清单」和「家里有了」", /加到买菜清单/.test(await M.locator(".sheet").innerText()) && /家里有了/.test(await M.locator(".sheet").innerText()));
 await M.locator(".sheet .sheet-cta").click(); await M.waitForTimeout(200);
@@ -1239,6 +1256,18 @@ await tomato2.locator(".split-btn").click(); await B1.waitForTimeout(150);
 await B1.locator("#buy-list .buy-part.bought .b-state").first().click(); await B1.waitForTimeout(200);
 const undone = await tomato2.innerText();
 check("回归 ②：撤销那一笔，恢复差 6 个，两笔来源都在", /6 个/.test(undone) && !/还差/.test(undone) && (undone.match(/番茄蛋测试/g) || []).length === 2, undone.replace(/\n/g, " "));
+// Codex 2a 第 4 项：共享购物清单里加同名「番茄」并勾掉，做菜要买的番茄不跟着变；刷新后也一样
+await B1.locator("#shop-store-row button", { hasText: "Safeway" }).click();
+await B1.fill("#costco-name", "番茄"); await B1.click("#costco-add-btn"); await B1.waitForTimeout(200);
+await B1.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+await B1.locator("#costco-list .buy-row", { hasText: "番茄" }).first().locator(".b-state").click(); await B1.waitForTimeout(200);
+await B1.evaluate(() => MPStore.syncNow()); await B1.reload(); await B1.waitForTimeout(700);
+await B1.click("#nav-buy"); await B1.waitForTimeout(200);
+if (!(await B1.locator("#buy-list").isVisible())) await B1.click("#buy-toggle");
+const sepShop = await B1.locator("#costco-list .buy-row", { hasText: "番茄" }).first().innerText(), sepIng = await tomato2.innerText();
+check("2a：共享清单里同名的番茄勾了，做菜要买的番茄还是两笔都没勾（刷新后）", /买好了/.test(sepShop) && /6 个/.test(sepIng) && !/还差/.test(sepIng) && !/✓ 买好了/.test(sepIng), (sepShop + " | " + sepIng).replace(/\n/g, " ").slice(0, 160));
+await B1.evaluate(() => MPStore.list("co:").filter((x) => x.data.name === "番茄").forEach((x) => MPStore.del(x.id))); await B1.waitForTimeout(150);
+await tomato2.locator(".split-btn").click(); await B1.waitForTimeout(150); // 刷新过，分笔要重新展开
 await tomato2.locator(".b-state").first().click(); await B1.waitForTimeout(200);
 check("整样一点，所有笔都算买好", /✓ 买好了/.test(await tomato2.innerText()) && (await B1.locator("#buy-list .buy-part.bought").count()) === 2);
 await tomato2.locator(".b-state").first().click(); await B1.waitForTimeout(150);
@@ -1647,6 +1676,165 @@ check("原片 / 成片：有抠好的图时，原片显示原图、成片显示�
 check("原片 / 成片：切回成片后原图路径还在记录里", await C.evaluate(() => (MPStore.get("photo:红烧带鱼") || {}).path === "f0123456789abcdef01234567/raw-fish.jpg"));
 await C.evaluate(() => { document.querySelector("#sheet-wrap")?.classList.remove("open"); MPStore.del("photo:红烧带鱼"); MPStore.del("photoview:红烧带鱼"); });
 await syncBoth(C, M);
+// —— Vicky #149681：想吃再点一下就取消，刷新后也是取消的 ——
+{
+  await C.evaluate(() => { document.querySelector("#sheet-wrap")?.classList.remove("open"); MPStore.list("wish:").filter((x) => x.data.person === "chen" && x.data.dish === "红烧带鱼").forEach((x) => MPStore.del(x.id)); });
+  await C.click("#nav-menu"); await C.waitForTimeout(200);
+  await C.locator("#menu-tabs button", { hasText: "晚饭" }).click(); await C.waitForTimeout(150);
+  const wantBtn = () => C.locator("#menu-list .menu-row", { hasText: "红烧带鱼" }).first().locator(".want-btn");
+  await wantBtn().click(); await C.waitForTimeout(150);
+  await C.locator(".sheet .crave-btn").first().click(); await C.waitForTimeout(250);
+  const hasWish = () => C.evaluate(() => MPStore.list("wish:").some((x) => x.data.person === "chen" && x.data.dish === "红烧带鱼"));
+  const t1 = await wantBtn().innerText();
+  check("想吃：点了以后菜谱里的按钮变成「已想吃 · 取消」", (await hasWish()) && /已想吃/.test(t1), t1);
+  await wantBtn().click(); await C.waitForTimeout(250);
+  await syncBoth(C, M); await C.reload(); await C.waitForTimeout(700);
+  check("想吃：再点一下就取消，刷新后还是取消的", !(await hasWish()), "");
+  // 做法页那个按钮也能取消
+  await C.click("#nav-menu"); await C.waitForTimeout(200);
+  await C.locator("#menu-tabs button", { hasText: "晚饭" }).click(); await C.waitForTimeout(150);
+  await C.locator("#menu-list .menu-row", { hasText: "红烧带鱼" }).first().click(); await C.waitForTimeout(250);
+  await C.locator(".sheet .sheet-cta", { hasText: "我想吃这道" }).click(); await C.waitForTimeout(150);
+  await C.locator(".sheet .crave-btn").first().click(); await C.waitForTimeout(250);
+  await C.locator("#menu-list .menu-row", { hasText: "红烧带鱼" }).first().click(); await C.waitForTimeout(250);
+  const cta = C.locator(".sheet .sheet-cta", { hasText: "已想吃" });
+  check("想吃：做法页上点过的写「已想吃 · 点一下取消」", (await cta.count()) === 1);
+  await cta.click(); await C.waitForTimeout(250);
+  check("想吃：做法页上再点一下也取消了", !(await hasWish()) && (await C.locator(".sheet .sheet-cta", { hasText: "我想吃这道" }).count()) === 1);
+  await C.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+}
+// —— Vicky #149683、#149691：加菜能选早饭 / 晚饭；已有的菜能改成另一餐，原来那餐不再出现，买菜清单跟着对 ——
+{
+  await M.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+  await M.click("#nav-menu"); await M.waitForTimeout(200);
+  await M.locator("#menu-tabs button", { hasText: "早饭" }).click(); await M.waitForTimeout(150);
+  await M.click("#menu-plus"); await M.waitForTimeout(100);
+  await M.click("#menu-add-btn"); await M.waitForTimeout(200);
+  check("加菜：在早饭那栏点「＋」，默认选的是早饭", /早饭/.test(await M.locator(".sheet .meal-pick button.on").innerText()));
+  // 菜名里别带「早饭」「明天」这类字：会被当成一句话交给语音助手理解
+  await M.fill('.sheet input[aria-label="新菜的名字"]', "测试芝麻饼");
+  await M.locator(".sheet .sheet-cta", { hasText: "下一步" }).click(); await M.waitForTimeout(150);
+  await M.locator(".sheet button", { hasText: "对，就这样" }).first().click(); await M.waitForTimeout(250);
+  check("加菜：选早饭加的菜，进的是早饭菜谱", await M.evaluate(() => (MPStore.get("dish:测试芝麻饼") || {}).meal === "breakfast"), await M.evaluate(() => JSON.stringify(MPStore.get("dish:测试芝麻饼"))));
+  // 已有的晚饭菜改成早饭：明天晚饭里排了它，改完明天晚饭不再有、买菜清单也不再算它的料
+  const d1 = await M.evaluate(() => { const t = new Date(); t.setDate(t.getDate() + 1); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); });
+  await M.evaluate((d) => {
+    MPStore.put("dish:改餐测试菜", { name: "改餐测试菜", meal: "dinner", cat: "egg", ings: ["改餐专用料 2 个"], steps: ["炒"], order: 1 });
+    const o = MPStore.get("dinner:" + d); MPStore.put("dinner:" + d, { dishes: ((o && o.dishes) || []).filter((n) => n !== "改餐测试菜").concat(["改餐测试菜"]) });
+  }, d1);
+  await M.waitForTimeout(200);
+  await M.click("#nav-buy"); await M.waitForTimeout(200);
+  if (!(await M.locator("#buy-list").isVisible())) await M.click("#buy-toggle");
+  const before = /改餐专用料/.test(await M.locator("#buy-list").innerText());
+  await M.click("#nav-menu"); await M.waitForTimeout(200);
+  await M.locator("#menu-tabs button", { hasText: "晚饭" }).click(); await M.waitForTimeout(150);
+  await M.locator("#menu-list .menu-row", { hasText: "改餐测试菜" }).first().click(); await M.waitForTimeout(250);
+  if (!(await M.locator(".sheet .rec-grid").isVisible())) await M.locator(".sheet .rec-more").click();
+  await M.locator(".sheet .mini-btn", { hasText: "改早晚饭" }).click(); await M.waitForTimeout(200);
+  await M.locator(".sheet .meal-pick button", { hasText: "早饭" }).click();
+  await M.locator(".sheet .sheet-cta", { hasText: "存好" }).click(); await M.waitForTimeout(300);
+  const after = await M.evaluate((d) => ({ meal: (MPStore.get("dish:改餐测试菜") || {}).meal, inDinner: ((MPStore.get("dinner:" + d) || {}).dishes || []).includes("改餐测试菜") }), d1);
+  check("改餐：晚饭菜改成早饭，菜谱里换到早饭那栏，明天晚饭里不再有它", after.meal === "breakfast" && !after.inDinner, JSON.stringify(after));
+  await M.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+  await M.click("#nav-buy"); await M.waitForTimeout(200);
+  if (!(await M.locator("#buy-list").isVisible())) await M.click("#buy-toggle").catch(() => {});
+  check("改餐：买菜清单跟着变（改之前有它的料，改之后没有）", before && !/改餐专用料/.test(await M.locator("#buy-list").innerText().catch(() => "")));
+  await M.evaluate(() => { MPStore.del("dish:改餐测试菜"); MPStore.del("dish:测试芝麻饼"); });
+}
+// —— Vicky #149685：选早饭的单子长了，「就这些」一直浮在底部看得见 ——
+{
+  await C.click("#nav-today"); await C.waitForTimeout(200);
+  await C.locator("#home-root .hm-days button").nth(2).click(); await C.waitForTimeout(200);
+  await C.locator('#home-root .hm-mb[data-act="bf"]').click(); await C.waitForTimeout(300);
+  await C.locator(".sheet .pick-card").first().click(); await C.waitForTimeout(150);
+  const pos = await C.evaluate(() => { const s = document.querySelector(".sheet"), b = document.querySelector(".sheet .bf-save"); s.scrollTop = 0; const r = b.getBoundingClientRect(), sr = s.getBoundingClientRect(); return { long: s.scrollHeight > s.clientHeight + 40, top: Math.round(r.top), bottom: Math.round(r.bottom), sheetBottom: Math.round(sr.bottom), vh: innerHeight }; });
+  check("选早饭：单子长的时候，没滚到底「就这些」也在屏幕里", pos.long && pos.top >= 0 && pos.bottom <= Math.min(pos.vh, pos.sheetBottom) + 1, JSON.stringify(pos));
+  await C.screenshot({ path: `${SHOTS}/31-bf-sticky.png` });
+  await C.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+}
+// —— Vicky #149715 ②：家人头像那一排不能被底栏压住；首页滚到底，最后一块也在底栏上面 ——
+{
+  const measure = (p) => p.evaluate(() => {
+    const nav = document.querySelector(".bottom-nav.nv2 .nv-pill") || document.querySelector(".bottom-nav");
+    const navTop = nav.getBoundingClientRect().top;
+    const sc = document.querySelector("#view-home .screen-scroll");
+    const out = {};
+    // 谁来吃那排头像滚到正好露出来的位置时，整排都在底栏上面
+    const avs = document.querySelector("#home-root .hm-din .hm-avs");
+    if (avs) { avs.scrollIntoView({ block: "end" }); out.avBottom = Math.round(avs.getBoundingClientRect().bottom); }
+    sc.scrollTop = sc.scrollHeight;
+    const kids = [...document.querySelectorAll("#home-root .hm-p > *")].filter((e) => e.offsetParent);
+    out.lastBottom = Math.round(kids[kids.length - 1].getBoundingClientRect().bottom);
+    out.navTop = Math.round(navTop);
+    return out;
+  });
+  for (const [nm, p] of [["妈妈", M], ["小陈", C]]) {
+    await p.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+    await p.click("#nav-today"); await p.waitForTimeout(250);
+    // 找一天有「谁来吃」的（过去的日子没有这一块）
+    for (let k = 0; k < 7 && !(await p.locator("#home-root .hm-din .hm-avs").count()); k++) { await p.locator("#home-root .hm-days button").nth(k).click(); await p.waitForTimeout(200); }
+    const m = await measure(p);
+    check(`头像不被底栏挡（${nm}）：谁来吃那排滚出来时整排在底栏上面，滚到底最后一块也在底栏上面`, m.avBottom <= m.navTop - 4 && m.lastBottom <= m.navTop - 4, JSON.stringify(m));
+  }
+}
+// —— Vicky #149709、#149715：改前改后截图（改前用注入旧样式的办法重现，同一页同一份数据）——
+{
+  const d0 = await M.evaluate(() => { const t = new Date(); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); });
+  const saved = await M.evaluate((d) => {
+    const o = { dn: MPStore.get("dinner:" + d), home: MPStore.get("home:" + d + ":chen") };
+    MPStore.put("dish:海鲜葱饼测试", { name: "海鲜葱饼测试", meal: "dinner", cat: "egg", ings: ["面粉"], steps: ["煎"], order: 1 });
+    MPStore.put("photo:海鲜葱饼测试", { src: location.origin + "/photos/samples/xhs-cover.svg", from: "xhs", t: Date.now() });
+    MPStore.put("dinner:" + d, { dishes: ["海鲜葱饼测试"] });
+    MPStore.put("home:" + d + ":chen", { bf: false, dn: false, v: true });
+    MPStore.put("wish:葱饼测试", { person: "vicky", dish: "葱饼备注测试", level: 3, note: "早餐吃", t: 1 });
+    return o;
+  }, d0);
+  await M.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+  await M.click("#nav-today"); await M.waitForTimeout(150);
+  await M.locator("#home-root .hm-days button").nth(0).click(); await M.waitForTimeout(600);
+  // ① 小红书封面：改前（整张方图淡四角）→ 改后（圆盘框、取中间）
+  const OLD_XHS = '#view-home .hm-plate:has(img.hm-pl.xhs){aspect-ratio:auto!important;border-radius:0!important;overflow:visible!important;box-shadow:none!important;background:none!important}#view-home .hm-plate img.hm-pl.xhs{transform:none!important;height:auto!important;aspect-ratio:auto!important;object-fit:contain!important;-webkit-mask-image:radial-gradient(closest-side,#000 62%,transparent 100%)!important;mask-image:radial-gradient(closest-side,#000 62%,transparent 100%)!important}';
+  const st1 = await M.addStyleTag({ content: OLD_XHS });
+  await M.screenshot({ path: `${SHOTS}/32a-xhs-before.png` });
+  await st1.evaluate((n) => n.remove());
+  await M.waitForTimeout(150);
+  await M.screenshot({ path: `${SHOTS}/32b-xhs-after.png` });
+  check("小红书封面：首页里放进圆盘框（圆形、取中间、不是整张方图）", await M.evaluate(() => { const i = document.querySelector('#home-root .hm-plate img.hm-pl.xhs'); if (!i) return false; const b = i.closest(".hm-plate"), s = getComputedStyle(b); return s.borderRadius === "50%" && s.overflow === "hidden" && getComputedStyle(i).objectFit === "cover"; }));
+  // 谁来吃：改前（不在家的头像变黑白、名字划掉）→ 改后（原色、名字下面写「不在家」）
+  await M.evaluate(() => document.querySelector("#home-root .hm-din")?.scrollIntoView({ block: "center" }));
+  const st2 = await M.addStyleTag({ content: ".hm-av.off .avatar{filter:grayscale(1);opacity:.4}.hm-av.off small{text-decoration:line-through}.hm-av small .hm-off{display:none!important}" });
+  await M.screenshot({ path: `${SHOTS}/33a-away-before.png` });
+  await st2.evaluate((n) => n.remove());
+  await M.waitForTimeout(100);
+  await M.screenshot({ path: `${SHOTS}/33b-away-after.png` });
+  const away = await M.evaluate(() => { const a = [...document.querySelectorAll("#home-root .hm-av.off")]; return a.map((x) => ({ f: getComputedStyle(x.querySelector(".avatar")).filter, td: getComputedStyle(x.querySelector("small")).textDecorationLine, t: x.innerText.replace(/\n/g, " ") })); });
+  check("不在家：头像原色、名字不划线，名字下面写「不在家」", away.length >= 1 && away.every((a) => a.f === "none" && a.td === "none" && /不在家/.test(a.t)), JSON.stringify(away));
+  // 心愿：备注单独一行，菜名旁边写一次「晚饭」
+  await M.evaluate(() => document.querySelector("#home-root .hm-wi")?.scrollIntoView({ block: "center" }));
+  await M.waitForTimeout(100);
+  const wl = await M.evaluate(() => { const r = [...document.querySelectorAll("#home-root .hm-w")].find((x) => /葱饼备注测试/.test(x.innerText)); return r ? r.innerText.replace(/\n/g, " | ") : ""; });
+  await M.screenshot({ path: `${SHOTS}/34-wish-note.png` });
+  check("心愿：「Vicky 超想吃」后面不再接备注，备注单独写「备注：早餐吃」，菜名旁边写一次「晚饭」", /Vicky 超想吃 \|/.test(wl) && !/超想吃，/.test(wl) && /备注：早餐吃/.test(wl) && (wl.match(/晚饭/g) || []).length === 1, wl);
+  await M.evaluate(([d, o]) => {
+    MPStore.del("dish:海鲜葱饼测试"); MPStore.del("photo:海鲜葱饼测试"); MPStore.del("wish:葱饼测试");
+    if (o.dn) MPStore.put("dinner:" + d, o.dn); else MPStore.del("dinner:" + d);
+    if (o.home) MPStore.put("home:" + d + ":chen", o.home); else MPStore.del("home:" + d + ":chen");
+  }, [d0, saved]);
+}
+// 全 app 不用 emoji（小管家 #149659）：两部手机把每一页都切一遍，整页文字（含收起的）里不能有 emoji；✓ ✕ › 这类文字符号不算
+{
+  const EMO = "[\\u{1F000}-\\u{1FAFF}\\u{2300}-\\u{23FF}\\u{2600}-\\u{2712}\\u{2714}\\u{2716}-\\u{27BF}\\u{2B00}-\\u{2BFF}\\u{FE0F}]";
+  const found = [];
+  for (const p of [M, C]) {
+    await p.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+    for (const nav of ["#nav-today", "#nav-album", "#nav-menu", "#nav-buy"]) {
+      await p.click(nav); await p.waitForTimeout(200);
+      const hits = await p.evaluate((re) => (document.body.textContent.match(new RegExp(re, "gu")) || []), EMO);
+      if (hits.length) found.push(nav + "：" + [...new Set(hits)].join(""));
+    }
+  }
+  check("全 app 没有 emoji：首页、回望、菜谱、买菜两部手机都查过", found.length === 0, found.join(" | "));
+}
 check("妈妈手机没有脚本报错", mom.errors.length === 0, mom.errors.join(" | "));
 // 「生成期间手动加图」那条故意让服务端回 409 stale，浏览器会记一条加载失败，这一条不算脚本报错（只排除一条）
 const chenErrs = chen.errors.slice(); const i409 = chenErrs.findIndex((e) => /409 \(Conflict\)/.test(e)); if (i409 !== -1) chenErrs.splice(i409, 1);
