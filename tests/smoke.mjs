@@ -1239,6 +1239,18 @@ await tomato2.locator(".split-btn").click(); await B1.waitForTimeout(150);
 await B1.locator("#buy-list .buy-part.bought .b-state").first().click(); await B1.waitForTimeout(200);
 const undone = await tomato2.innerText();
 check("回归 ②：撤销那一笔，恢复差 6 个，两笔来源都在", /6 个/.test(undone) && !/还差/.test(undone) && (undone.match(/番茄蛋测试/g) || []).length === 2, undone.replace(/\n/g, " "));
+// Codex 2a 第 4 项：共享购物清单里加同名「番茄」并勾掉，做菜要买的番茄不跟着变；刷新后也一样
+await B1.locator("#shop-store-row button", { hasText: "Safeway" }).click();
+await B1.fill("#costco-name", "番茄"); await B1.click("#costco-add-btn"); await B1.waitForTimeout(200);
+await B1.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+await B1.locator("#costco-list .buy-row", { hasText: "番茄" }).first().locator(".b-state").click(); await B1.waitForTimeout(200);
+await B1.evaluate(() => MPStore.syncNow()); await B1.reload(); await B1.waitForTimeout(700);
+await B1.click("#nav-buy"); await B1.waitForTimeout(200);
+if (!(await B1.locator("#buy-list").isVisible())) await B1.click("#buy-toggle");
+const sepShop = await B1.locator("#costco-list .buy-row", { hasText: "番茄" }).first().innerText(), sepIng = await tomato2.innerText();
+check("2a：共享清单里同名的番茄勾了，做菜要买的番茄还是两笔都没勾（刷新后）", /买好了/.test(sepShop) && /6 个/.test(sepIng) && !/还差/.test(sepIng) && !/✓ 买好了/.test(sepIng), (sepShop + " | " + sepIng).replace(/\n/g, " ").slice(0, 160));
+await B1.evaluate(() => MPStore.list("co:").filter((x) => x.data.name === "番茄").forEach((x) => MPStore.del(x.id))); await B1.waitForTimeout(150);
+await tomato2.locator(".split-btn").click(); await B1.waitForTimeout(150); // 刷新过，分笔要重新展开
 await tomato2.locator(".b-state").first().click(); await B1.waitForTimeout(200);
 check("整样一点，所有笔都算买好", /✓ 买好了/.test(await tomato2.innerText()) && (await B1.locator("#buy-list .buy-part.bought").count()) === 2);
 await tomato2.locator(".b-state").first().click(); await B1.waitForTimeout(150);
