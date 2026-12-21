@@ -1,0 +1,239 @@
+/* 返工：全 app 统一成首页的样子（纸色、宋体标题、细分隔线、墨绿操作色）。
+   放在所有样式最后加载，盖住旧的黄底按钮、彩色卡片和角标；旧文件不删。 */
+:root {
+  --u-bg: #fbf1de; --u-ink: #35251a; --u-mut: #75604d; --u-line: #e6d5b8; --u-ac: #4d5f2c; --u-paper: #fbf3e2;
+  --u-serif: "Noto Serif SC", "Songti SC", "Noto Serif CJK SC", "STSong", serif;
+}
+.pg-h1 { font: 700 34px/1.2 var(--u-serif); color: var(--u-ink); margin: calc(8px + env(safe-area-inset-top)) 0 12px; letter-spacing: .04em; }
+
+/* ---------- 定一周 / 照着做 / 我的安排 / 本周菜单（返工③①：首页的纸色、宋体、细线、墨绿） ---------- */
+#view-today, #view-family, #view-buy, #view-profile { background: radial-gradient(120% 70% at 12% 0, #fffaf0, #fbf1de 55%, #f4e6cb) !important; color: var(--u-ink); }
+#view-today .screen-scroll, #view-family .screen-scroll { padding-top: calc(6px + env(safe-area-inset-top)) !important; }
+/* 页签：跟菜谱一样只写字，选中的下面一道墨绿线 */
+#mode-switch, #fam-switch { display: flex; gap: 22px; background: none !important; box-shadow: none !important; border: 0 !important; padding: 0 !important; margin: 0 0 6px !important; }
+#mode-switch button, #fam-switch button { flex: none !important; background: none !important; box-shadow: none !important; border: 0 !important; border-radius: 0 !important; padding: 6px 0 !important; min-height: 44px; font: 600 20px/1.2 var(--u-serif) !important; color: var(--u-mut) !important; }
+#mode-switch button.on, #fam-switch button.on { color: var(--u-ink) !important; border-bottom: 2px solid var(--u-ac) !important; }
+/* 定一周首屏：所选日期（顶上 wk-top 已写）→ 日期条 → 已定的菜和加菜；大家想吃、提示条、天气往下放 */
+#plan-area { display: flex; flex-direction: column; }
+#plan-area > .day-head { order: 5; }
+#plan-date { display: none !important; } /* 所选日期已经写在顶上；这里原来写今天，跟所选的明天打架（Codex #140457 ②） */
+#plan-area > #tonight-check { order: 1; }
+#plan-area > .sec.lite-sec:not(#wishes-sec) { order: 0; }
+#plan-area > #wishes-sec { order: 3; }
+#view-today > .screen-scroll { display: flex; flex-direction: column; }
+#view-today > .screen-scroll > .wk-top { order: -3; }
+#view-today > .screen-scroll > #mode-switch { order: -2; }
+#view-today > .screen-scroll > .notify-banner { order: 2; }
+#view-today > .screen-scroll > .activity-lite { order: 3; }
+/* 卡片去掉彩色底和粗边，改成纸上细线 */
+#view-today .sec, #view-family .sec, #view-buy .sec, #view-profile .sec { background: none !important; box-shadow: none !important; border: 0 !important; border-top: 1px solid var(--u-line) !important; border-radius: 0 !important; padding: 14px 0 !important; margin: 0 !important; }
+#view-today .lite-title, #view-family .lite-title, #view-buy .sec-title, #view-profile .sec-title, #view-family .sum-name { font: 700 20px/1.3 var(--u-serif) !important; color: var(--u-ink) !important; }
+#view-today .sec-ic, #view-buy .sec-ic, #view-profile .sec-ic { display: none !important; }
+#view-today .plan-card, #view-today .m-card, #view-family .sum-card, #view-family .plan-card { background: none !important; box-shadow: none !important; border: 0 !important; border-radius: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }
+#view-today .plan-empty, #view-today .add-dish, #view-family .sum-cta, #view-buy .sheet-cta, #view-buy #costco-add-btn { background: var(--u-ac) !important; color: #fffaf0 !important; border: 0 !important; box-shadow: none !important; border-radius: 24px !important; font-weight: 600 !important; }
+#view-today .mini-btn, #view-family .mini-btn, #view-buy .mini-btn, #view-today .done-btn { background: var(--u-paper) !important; border: 1px solid var(--u-line) !important; box-shadow: none !important; color: var(--u-ac) !important; border-radius: 18px !important; }
+#view-today .day-strip .day-chip, #view-family .day-strip .day-chip, #cook-strip .day-chip { background: none !important; box-shadow: none !important; border: 0 !important; border-radius: 22px !important; color: var(--u-mut) !important; }
+#view-today .day-strip .day-chip.on, #view-family .day-strip .day-chip.on, #cook-strip .day-chip.on { color: var(--u-ink) !important; font-weight: 700 !important; background: #efe4cc !important; }
+#view-today .plan-box, #view-family .plan-box { background: none !important; box-shadow: none !important; border: 0 !important; border-radius: 0 !important; padding: 4px 0 0 !important; }
+#view-today .plan-meal, #view-today .bs-label, #view-family .plan-meal { color: var(--u-ink) !important; font: 700 18px/1.3 var(--u-serif) !important; }
+#view-today .read-btn { background: none !important; border: 1px solid var(--u-line) !important; box-shadow: none !important; color: var(--u-ac) !important; border-radius: 24px !important; }
+
+/* ---------- 买菜（返工①，跟首页一样的纸和细线；角标去掉） ---------- */
+#view-buy .day-when, #view-menu .day-when { display: none; }
+#view-buy .day-date { font: 700 34px/1.2 var(--u-serif) !important; color: var(--u-ink) !important; }
+#view-buy .buy-sum { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; color: var(--u-mut) !important; font-size: 16px !important; }
+#view-buy .fold-btn { background: none !important; border: 0 !important; box-shadow: none !important; color: var(--u-ac) !important; font-weight: 600 !important; text-align: left; padding-left: 0 !important; }
+#view-buy .b-state { background: var(--u-paper) !important; border: 1px solid var(--u-line) !important; color: var(--u-ac) !important; box-shadow: none !important; }
+#view-buy .buy-row.bought .b-state { background: var(--u-ac) !important; color: #fffaf0 !important; border-color: var(--u-ac) !important; }
+#view-buy .weee-link { background: none !important; border: 0 !important; box-shadow: none !important; color: var(--u-ac) !important; padding: 0 !important; min-height: 44px; }
+#view-buy .weee-ico { display: none; }
+#view-buy .buy-row { border-bottom: 1px solid var(--u-line) !important; background: none !important; box-shadow: none !important; border-radius: 0 !important; }
+.bottom-nav.nv2 .nav-badge { display: none !important; }
+
+/* 返工⑧兜底（Codex #140775）：没抠过的照片不裁圆，整张等比放进去，只在外沿淡出，主体不缺边。抠好的（.cut）才按盘子摆 */
+/* closest-side：四条边的中点也淡到透明，不会留下直线边、矩形角（Codex #140808） */
+#view-home .hm-plate img.hm-pl:not(.cut), #view-album img.al-pl:not(.cut), #view-album img.al-sm:not(.cut) {
+  border-radius: 0 !important; aspect-ratio: auto !important; height: auto !important; object-fit: contain !important; box-shadow: none !important; filter: none !important;
+  -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent 100%); mask-image: radial-gradient(closest-side, #000 62%, transparent 100%);
+}
+#view-album img.al-sm:not(.cut) { width: 72px !important; max-height: 64px; }
+/* Codex #141118：没抠过的图先整张缩进页框、再淡外缘，给标题单独留位（不出血、不被页边或标题挡） */
+/* 趁热：照片放在标题右边那块，整张显示 */
+.hm-fade .hm-fi:has(img:not(.cut)) { left: 40%; right: 8px; top: 8px; bottom: 8px; display: flex; align-items: center; justify-content: center; }
+/* 图片按自己的大小放（不撑满框），淡出就沿着图片自己的边，不会在框边留直线（Codex #141123） */
+.hm-fade .hm-fi img:not(.cut) { width: auto !important; height: auto !important; max-width: 100%; max-height: 100%; object-fit: contain !important;
+  -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent 100%) !important; mask-image: radial-gradient(closest-side, #000 62%, transparent 100%) !important; }
+/* 回望封面：照片收进右下角，不伸出页边 */
+.cv .cv-pl:has(img.al-pl:not(.cut)) { right: 14px !important; bottom: 40px !important; width: min(62%, 300px) !important; }
+/* 回望单菜页：照片放在上半页框里，文字在下半页 */
+.dy .dy-pl:has(img.al-pl:not(.cut)) { left: 14px !important; right: 14px !important; top: 14px !important; width: auto !important; height: 52%; display: flex; align-items: center; justify-content: center; }
+.dy .dy-pl:has(img.al-pl:not(.cut)) img { max-width: 100%; max-height: 100%; width: auto !important; }
+
+/* 盘子那一层：平时跟原来一样；短屏整块按比例缩小，往右上靠，左边的竖排标题不被盘子压住 */
+.hm-tbi { position: absolute; inset: 0; transform-origin: 100% 0; }
+#view-home .hm-tb .hm-vt { z-index: 5; }
+@media (max-height: 760px) {
+  #view-home .hm-tb:not(.empty) { height: 220px; }
+  #view-home .hm-tb:not(.empty) .hm-tbi { transform: scale(.54); }
+  /* 晚上看明天时多了「今晚备」：短屏收紧成两行，菜名还在首屏 */
+  #view-home .hm-tp { padding: 8px 10px; margin: 6px 0 2px; }
+  #view-home .hm-tp b { font-size: 16px !important; }
+  #view-home .hm-tp span { font-size: 15px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  #view-home .hm-tp small { display: none; }
+  #view-home .hm-tb .hm-vt { font-size: 50px !important; top: 8px; }
+  #view-home .hm-tb .hm-vt span:first-child { font-size: 19px; }
+  #view-home .hm-su { margin: 2px 0; }
+  #view-home .hm-su b { font-size: 19px; line-height: 1.35; }
+}
+@media (max-height: 640px) {
+  #view-home .hm-tb:not(.empty) { height: 250px; }
+  #view-home .hm-tb:not(.empty) .hm-tbi { transform: scale(.56); }
+}
+/* 短屏（比如 375×667 再加两行提示）：「趁热」主图按可用高度收小，菜名和「做好了」留在首屏 */
+.hm-fade { height: clamp(220px, calc(100dvh - 430px), 430px) !important; }
+#view-home .hm-plate:has(img.hm-pl:not(.cut)) { border-radius: 0; }
+/* 没抠过的图不出血：不许伸出页面边，长盘两端、锅柄都留在画面里（出血只给抠好的盘子） */
+#view-home .hm-plate:has(img.hm-pl:not(.cut)) { max-width: calc(100% - 28px); }
+#view-home .hm-tb .hm-plate.p0:has(img.hm-pl:not(.cut)) { right: 14px !important; }
+#view-home .hm-tb .hm-plate.p2:has(img.hm-pl:not(.cut)) { right: 14px !important; }
+
+/* 返工⑩「趁热」：成品照片渐隐进纸里，竖排标题垫纯纸色 */
+.hm-fade { position: relative; margin: 0 -20px; overflow: hidden; }
+.hm-fade .hm-fi { position: absolute; inset: 0; padding: 0; border: 0; background: none; }
+.hm-fade .hm-fi img { width: 100%; height: 100%; object-fit: cover; display: block;
+  -webkit-mask-image: linear-gradient(#000 55%, transparent 100%), linear-gradient(90deg, transparent 0, #000 22%);
+  -webkit-mask-composite: source-in; mask-image: linear-gradient(#000 55%, transparent 100%), linear-gradient(90deg, transparent 0, #000 22%); mask-composite: intersect; }
+.hm-fade .hm-vt { background: #fbf1de; padding: 14px 10px 16px; border-radius: 0 0 6px 0; left: 0 !important; top: 0 !important; text-shadow: none !important; }
+
+/* ---------- 第 1 项收尾：所有弹出单子、照着做、我的安排的小卡，跟首页一个样子 ---------- */
+.sheet { background: #fbf6ea !important; color: var(--u-ink) !important; }
+.sheet h3 { font: 700 24px/1.3 var(--u-serif) !important; color: var(--u-ink) !important; }
+.sheet .sheet-sub, .sheet .assist-hint { color: var(--u-mut) !important; }
+.sheet .sheet-close { background: none !important; border: 1px solid var(--u-line) !important; box-shadow: none !important; color: var(--u-ink) !important; border-radius: 24px !important; }
+.sheet .pick-card, .sheet .rec-card { background: var(--u-paper) !important; border: 1px solid var(--u-line) !important; box-shadow: none !important; border-radius: 14px !important; }
+.sheet .pick-card.picked, .sheet .pick-card[aria-pressed="true"] { border-color: var(--u-ac) !important; box-shadow: inset 0 0 0 2px var(--u-ac) !important; }
+.sheet .pk-name { color: var(--u-ink) !important; font-family: var(--u-serif) !important; }
+.sheet .pk-from { color: var(--u-ac) !important; }
+.sheet .filter-chip, .sheet .g-count-btn, .sheet .thanks-chip, .sheet .crave-btn, .sheet .bf-special button, .sheet .bf-same, .sheet .note-toggle, .sheet .rec-inline, .sheet .plan-empty, .sheet .ai-btn {
+  background: var(--u-paper) !important; border: 1px solid var(--u-line) !important; box-shadow: none !important; color: var(--u-ink) !important; border-radius: 20px !important; }
+.sheet .filter-chip.on, .sheet .g-count-btn.on, .sheet .crave-btn.on, .sheet .bf-special button.on, .sheet .thanks-chip.on { background: var(--u-ac) !important; border-color: var(--u-ac) !important; color: #fffaf0 !important; }
+.sheet .add-input, .sheet textarea { background: #fffaf0 !important; border: 1px solid var(--u-line) !important; box-shadow: none !important; border-radius: 14px !important; }
+/* 照着做的菜卡、我的安排的小卡：去彩色底和粗边 */
+#view-today .m-dish, #view-family .sum-item, #view-family .d-row, #view-today .bs-line, #view-today .dish-row { background: none !important; box-shadow: none !important; border: 0 !important; border-bottom: 1px solid var(--u-line) !important; border-radius: 0 !important; }
+#view-today .m-name, #view-family .sum-val { font-family: var(--u-serif) !important; color: var(--u-ink) !important; }
+#view-today .tonight-prep, #view-today #tonight-check { background: #f5e4c6 !important; border: 0 !important; border-left: 3px solid #b8321f !important; box-shadow: none !important; border-radius: 0 !important; }
+#view-family .sum-ic { display: none !important; }
+#cook-area .day-head, #view-family .day-head { background: none !important; border: 0 !important; box-shadow: none !important; border-radius: 0 !important; padding: 4px 0 !important; }
+#cook-area .day-when, #cook-area .day-date, #view-family .day-date { font-family: var(--u-serif) !important; color: var(--u-ink) !important; }
+#view-today .m-dish .hero { border-radius: 10px !important; box-shadow: none !important; max-height: 200px !important; height: 200px !important; width: 100% !important; object-fit: cover; }
+#view-today .day-big, #view-family .day-big { background: none !important; border: 0 !important; border-bottom: 1px solid var(--u-line) !important; box-shadow: none !important; border-radius: 0 !important; }
+#view-today .day-big *, #view-family .day-big * { font-family: var(--u-serif); }
+
+/* 「我的」页：去掉胶囊标签、白卡、黄按钮 */
+#view-profile .day-when { display: none !important; }
+#view-profile .day-date { font: 700 34px/1.2 var(--u-serif) !important; color: var(--u-ink) !important; }
+#view-profile .profile-card, #view-profile .card-sec, #view-profile .plan-card { background: none !important; border: 0 !important; box-shadow: none !important; border-radius: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }
+#view-profile .profile-name { font-family: var(--u-serif) !important; color: var(--u-ink) !important; }
+#view-profile .sheet-cta { background: var(--u-ac) !important; color: #fffaf0 !important; border: 0 !important; box-shadow: none !important; border-radius: 24px !important; }
+#view-profile .sheet-close, #view-profile .mini-btn { background: none !important; border: 1px solid var(--u-line) !important; box-shadow: none !important; color: var(--u-ink) !important; border-radius: 24px !important; }
+#view-profile .home-sum { background: none !important; border: 0 !important; box-shadow: none !important; color: var(--u-ac) !important; padding-left: 0 !important; }
+#view-profile .me-btn { background: var(--u-paper) !important; border: 1px solid var(--u-line) !important; box-shadow: none !important; border-radius: 16px !important; }
+.notify-banner { background: #f5e4c6 !important; border: 0 !important; border-left: 3px solid #b8321f !important; box-shadow: none !important; border-radius: 0 !important; color: var(--u-ink) !important; }
+/* 家里动态：细线、宋体标题 */
+.activity-lite { background: none !important; box-shadow: none !important; border: 0 !important; border-top: 1px solid var(--u-line) !important; border-radius: 0 !important; }
+.activity-lite .lite-title { font: 700 20px/1.3 var(--u-serif) !important; color: var(--u-ink) !important; }
+.act-item { border-bottom: 1px solid var(--u-line) !important; background: none !important; }
+
+/* ---------- 书签和信笺（返工⑦） ---------- */
+.bm-sb, .bm-pk { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; margin: 6px 0 0 34px; padding: 0 14px; border: 1px solid #e6d5b8; border-radius: 20px; background: #fbf3e2; font: 600 15px inherit; font-family: inherit; color: #b8321f; cursor: pointer; }
+.bm-sb::before { content: ""; width: 10px; height: 18px; background: #b8321f; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%); }
+.bm-pk { color: var(--u-ink); }
+.bm-pk i { font-style: normal; font-weight: 400; color: #b8321f; }
+.bm-ib { display: flex; align-items: center; gap: 12px; width: 100%; margin: 6px 0 10px; padding: 12px 14px; border: 0; border-left: 3px solid #b8321f; background: #f5e4c6; text-align: left; font-family: inherit; color: var(--u-ink); cursor: pointer; }
+.bm-ib span { flex: 1; font-size: 15px; color: var(--u-mut); line-height: 1.4; }
+.bm-ib b { display: block; font: 700 19px/1.3 var(--u-serif); color: var(--u-ink); }
+.bm-ib i { font-style: normal; color: #b8321f; font-size: 22px; }
+.bm-paper { position: relative; margin: 4px auto 10px; max-width: 340px; padding: 22px 24px 18px; background: #fffaf0; border-radius: 4px; box-shadow: 0 8px 24px #5a3a1a26, inset 0 0 0 1px #efe2c6;
+  background-image: repeating-linear-gradient(transparent 0 33px, #e9dcc0 33px 34px); }
+.bm-paper::before { content: ""; position: absolute; left: 50%; top: -6px; width: 14px; height: 34px; margin-left: -7px; background: #b8321f; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%); }
+.bm-dd { height: 150px; display: flex; justify-content: center; }
+.bm-dd .doo { height: 100%; width: auto; }
+.bm-ht { font: 400 21px/34px var(--u-serif); color: #4a2f1a; margin: 8px 0 12px; white-space: pre-wrap; }
+.bm-paper footer { display: flex; justify-content: space-between; align-items: flex-end; font-size: 13px; color: var(--u-mut); line-height: 1.5; }
+.bm-paper footer b { font: 400 18px var(--u-serif); color: #c4432c; }
+.bm-ta { width: 100%; min-height: 72px; font-size: 18px !important; }
+.bm-who { text-align: right; color: var(--u-mut); font-size: 14px; margin: 4px 0 10px; }
+.bm-fx { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.bm-fxb { text-align: left; min-height: 48px; padding: 10px 14px; border: 1px solid #e6d5b8; border-radius: 14px; background: #fbf3e2; font: 400 17px/1.4 var(--u-serif); color: var(--u-ink); cursor: pointer; }
+.bm-op { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 10px; }
+.bm-later { font-size: 13px; color: var(--u-mut); }
+.bm-lc { text-align: center; color: var(--u-mut); margin: 0 0 10px; }
+
+/* 首页日期后面的农历（返工⑨，照 mock 的 .lu） */
+.hm-su .hm-lu { margin-left: 10px; font-size: 15px; color: var(--u-mut); letter-spacing: .06em; }
+
+/* ---------- 菜谱（返工⑤，照第二版 mock） ---------- */
+#view-menu { background: radial-gradient(120% 70% at 12% 0, #fffaf0, #fbf1de 55%, #f4e6cb); color: var(--u-ink); }
+.mn-q { display: flex; gap: 10px; align-items: center; }
+.mn-q input { flex: 1; min-width: 0; min-height: 48px; border-radius: 24px !important; border: 1px solid var(--u-line) !important; background: #fffaf0 !important; padding: 0 18px !important; font-size: 17px !important; box-shadow: none !important; outline: none; }
+.mn-q input:focus { border-color: var(--u-ac) !important; }
+.mn-plus { flex: none; width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--u-ac); color: #fffaf0; font-size: 26px; line-height: 1; cursor: pointer; }
+.mn-pop { display: flex; flex-direction: column; margin: 10px 0 0; border-top: 1px solid var(--u-line); }
+.mn-pop button { all: unset; box-sizing: border-box; display: block; width: 100%; min-height: 52px; padding: 14px 4px; border-bottom: 1px solid var(--u-line); font: 600 17px/1.4 var(--u-serif); color: var(--u-ink); cursor: pointer; }
+.mn-pop button::after { content: "›"; float: right; color: var(--u-ac); }
+.mn-pop[hidden] { display: none; }
+.mn-body { margin-top: 14px !important; }
+#view-menu .menu-tabs { display: flex; gap: 18px; background: none !important; box-shadow: none !important; border: 0 !important; padding: 0 !important; margin: 0 0 8px !important; }
+#view-menu .menu-tabs button { flex: none !important; background: none !important; box-shadow: none !important; border: 0 !important; padding: 6px 0 !important; min-height: 40px; font: 600 19px/1.2 var(--u-serif) !important; color: var(--u-mut) !important; border-radius: 0 !important; }
+#view-menu .menu-tabs button.on { color: var(--u-ink) !important; border-bottom: 2px solid var(--u-ac) !important; }
+#view-menu .menu-tabs small { font: 400 13px inherit; margin-left: 6px; color: var(--u-mut); }
+#view-menu .filter-row { display: flex !important; flex-wrap: nowrap !important; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 4px 0 14px !important; padding: 0 !important; }
+#view-menu .filter-chip { flex: none; min-height: 38px; padding: 0 14px !important; border-radius: 19px !important; border: 1px solid var(--u-line) !important; background: var(--u-paper) !important; box-shadow: none !important; color: var(--u-ink) !important; font: 500 15px inherit !important; }
+#view-menu .filter-chip.on { background: var(--u-ac) !important; border-color: var(--u-ac) !important; color: #fffaf0 !important; }
+#menu-list { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 14px; }
+#menu-list > .wish-none, #menu-list > h2 { grid-column: 1 / -1; }
+#view-menu .menu-row { display: flex !important; flex-direction: column; align-items: stretch; gap: 6px; padding: 0 !important; margin: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; border-radius: 0 !important; }
+#view-menu .menu-row > img, #view-menu .menu-row > .dish-tile { width: 100% !important; height: auto !important; aspect-ratio: 1; border-radius: 50% !important; object-fit: cover; filter: drop-shadow(3px 6px 6px #5a3a1a40); margin: 0 !important; }
+#view-menu .menu-row > .dish-tile { display: grid; place-items: center; background: #ead8b6 !important; color: #6b4a2a !important; font: 700 34px var(--u-serif) !important; }
+#view-menu .menu-row > * { flex: none !important; position: static !important; margin-top: 0 !important; min-height: 0; }
+#view-menu .mn-name { font: 700 17px/1.35 var(--u-serif) !important; color: var(--u-ink) !important; text-align: center; }
+#view-menu .mn-name small { display: none; }
+#view-menu .want-tag, #view-menu .out-tag { display: block; margin: 2px 0 0 !important; font: 400 13px inherit !important; color: var(--u-mut) !important; background: none !important; padding: 0 !important; }
+#view-menu .new-tag { font: 500 12px inherit !important; color: #b8321f !important; background: none !important; border: 1px solid #b8321f66 !important; border-radius: 9px !important; padding: 0 6px !important; margin-left: 4px; vertical-align: 2px; }
+#view-menu .row-acts { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; margin: 0 !important; }
+#view-menu .row-acts .mini-btn { min-height: 36px; padding: 0 12px !important; border-radius: 18px !important; border: 1px solid var(--u-line) !important; background: var(--u-paper) !important; box-shadow: none !important; color: var(--u-ac) !important; font: 600 14px inherit !important; }
+#view-menu .menu-row.out { opacity: .6; }
+#view-menu .menu-row.wanted .mn-name::before { content: "♥ "; color: #b8321f; font-size: 14px; }
+.rec-del { color: #b8321f !important; }
+.mn-qhint { grid-column: 1 / -1; color: var(--u-mut); font-size: 14px; margin: -4px 0 2px; }
+
+/* ---------- 做法页（弹出单子）：顶上常驻关闭；次要操作收进「更多」 ---------- */
+.sheet .rec-close { position: sticky; top: 0; float: right; z-index: 5; width: 44px; height: 44px; margin: -6px -6px 0 0; border: 0; border-radius: 50%; background: #efe4cc; color: var(--u-ink); font-size: 26px; line-height: 1; cursor: pointer; }
+.sheet .ih-name { font: 700 26px/1.25 var(--u-serif) !important; color: var(--u-ink) !important; }
+.sheet .ih-tags { font-size: 15px; color: var(--u-mut); }
+.sheet h4 { font: 700 18px/1.3 var(--u-serif) !important; color: var(--u-ink) !important; }
+.sheet .rec-prep { font-size: 16px; color: var(--u-ink); margin: 12px 0 0; padding: 10px 0; border-top: 1px solid var(--u-line); border-bottom: 1px solid var(--u-line); }
+.sheet .rec-more { display: block; width: 100%; min-height: 48px; margin: 16px 0 0; border: 0; border-top: 1px solid var(--u-line); background: none; text-align: left; font: 600 16px inherit; font-family: inherit; color: var(--u-ac); cursor: pointer; }
+.sheet .rec-acts[hidden] { display: none !important; }
+.sheet .g-day-btn { background: var(--u-paper) !important; border: 1px solid var(--u-line) !important; box-shadow: none !important; color: var(--u-ink) !important; border-radius: 14px !important; }
+.sheet .g-day-btn.on { background: var(--u-ac) !important; border-color: var(--u-ac) !important; color: #fffaf0 !important; }
+.sheet .g-day-btn.on .t-sub { color: #fffaf0 !important; }
+.sheet .sheet-cta { background: var(--u-ac) !important; color: #fffaf0 !important; border: 0 !important; box-shadow: none !important; border-radius: 24px !important; }
+.sheet .mini-btn { background: var(--u-paper) !important; border: 1px solid var(--u-line) !important; box-shadow: none !important; color: var(--u-ac) !important; border-radius: 18px !important; }
+
+/* 原片 / 成片（Vicky #140711 第 11 条）：只在做法页上切。首页、回望的版式不跟着变（不要方方正正贴大图），
+   那里没抠的图照旧淡边，有抠好的图用抠好的。
+   做法页：成片 = 照片外沿淡出（有抠好的图就是抠好的）；原片 = 整张原样放 */
+.sheet .ing-head img.dish-photo:not(.is-raw) {
+  -webkit-mask-image: radial-gradient(closest-side, #000 72%, transparent) !important;
+  mask-image: radial-gradient(closest-side, #000 72%, transparent) !important;
+  object-fit: contain !important; box-shadow: none !important; background: none !important;
+}
+.sheet .ing-head img.dish-photo.is-raw {
+  -webkit-mask-image: none !important; mask-image: none !important;
+  border-radius: 6px !important; object-fit: contain !important; filter: none !important;
+}
+/* 买菜页「共享购物清单」：去掉旧的浅蓝标题条和彩色顶边，跟首页一样纸色、细线（走查截图 5、11） */
+#view-buy .sec.card-sec { background: none !important; border: 0 !important; border-top: 1px solid var(--u-line) !important; box-shadow: none !important; border-radius: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }
+#view-buy .sec.card-sec > .sec-title { background: none !important; margin: 0 0 10px !important; padding: 14px 0 6px !important; border-radius: 0 !important; border-bottom: 0 !important; }
+.sheet .rec-view[aria-pressed="true"] { background: var(--u-ac) !important; color: #fffaf0 !important; border-color: var(--u-ac) !important; }

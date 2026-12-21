@@ -9,6 +9,7 @@
 // 菜谱里已经有同名的菜：不动原来的，返回 same: true，让家里人自己决定要不要换成这条的做法。
 // 调试：带 debug: true 会把抓到的原始信息一起返回（不含 key），而且不写进同步库。
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { writeGate, pushServer } from "../_shared/write-switch.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -218,6 +219,15 @@ Deno.serve(async (req) => {
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const { data: home } = await sb.from("mp_households").select("id").eq("id", h).maybeSingle();
   if (!home) return json({ error: "unknown household" }, 403);
+  // 旧页面（没带 cap: "path"）认不得只有 path 的照片记录：不导入、不写记录，让它刷新（小管家 #141898）
+  // 脱敏计数（小管家 #141941、#141949）：只记类别、带没带 cap、时间；不记家庭密钥和链接
+  console.log(JSON.stringify({ ev: "mp-req", fn: "mp-import", task: "import", cap: body.cap === "path", t: new Date().toISOString() }));
+  if (body.cap !== "path") return json({ error: "refresh", message: "请刷新页面" }, 426); // 不留 debug 口子（小管家 #141935）
+  // 写入开关（小管家 #141939）：照片开关没打开，导入整个暂停（导入会存封面、写菜和照片记录）
+  {
+    const g = await writeGate("import", async (k: string) => { const { data, error } = await sb.from("mp_secrets").select("v").eq("k", k).maybeSingle(); if (error) throw error; return data?.v ?? null; });
+    if (g) return json(g.body, g.status);
+  }
   if (!KEYS.length) return json({ error: "no_key" }, 503);
 
   const deadline = Date.now() + 135000; // 云函数最多 150 秒
@@ -271,7 +281,7 @@ Deno.serve(async (req) => {
   if (!out.ok || !out.steps.length) return json({ error: "not_recipe", why: out.why || "这条看不出是在教做菜", ...(body.debug ? { note: n, out, errs } : {}) }, 422);
 
   // 封面存进 mp-photos（小红书图片地址会过期，存一份自己的）
-  let photo = "";
+  let photo = "", photoPath = "";
   const cover = n.images[0];
   if (cover && Date.now() < deadline - 5000) {
     try {
@@ -287,9 +297,21 @@ Deno.serve(async (req) => {
         } catch { /* webp 之类解不了：存原图 */ }
         if (bytes.length > 1000) {
           const ext = type.includes("jpeg") ? "jpg" : type.includes("webp") ? "webp" : type.includes("png") ? "png" : "jpg";
-          const path = `${h}/xhs-${await sha1(url + out.name)}.${ext}`;
+          // 路径不带家庭密钥（小管家 #140779 ②），跟 mp-ai 同一套家庭目录；回给手机的是 6 小时的临时链接，记录里只存 path
+          // 家庭目录跟 mp-ai 同一个：mp_secrets 里 'photodir:<家庭密钥>'，没有就建一个随机的
+          const dk = "photodir:" + h;
+          let dir = String((await sb.from("mp_secrets").select("v").eq("k", dk).maybeSingle()).data?.v || "");
+          if (!dir) {
+            await sb.from("mp_secrets").upsert([{ k: dk, v: "f" + crypto.randomUUID().replace(/-/g, "").slice(0, 24) }], { onConflict: "k", ignoreDuplicates: true });
+            dir = String((await sb.from("mp_secrets").select("v").eq("k", dk).maybeSingle()).data?.v || "");
+          }
+          const path = `${dir}/xhs-${crypto.randomUUID()}.${ext}`;
           const up = await sb.storage.from("mp-photos").upload(path, bytes, { contentType: type, upsert: true });
-          if (!up.error) photo = sb.storage.from("mp-photos").getPublicUrl(path).data.publicUrl;
+          if (!up.error) {
+            photoPath = path;
+            const sg = await sb.storage.from("mp-photos").createSignedUrl(path, 6 * 3600);
+            photo = sg.data?.signedUrl || "";
+          }
         }
       }
     } catch (e) { errs.push("cover: " + (e as Error).message.slice(0, 120)); }
@@ -307,16 +329,16 @@ Deno.serve(async (req) => {
         const dish: Record<string, unknown> = { name: out.name, meal: out.meal, cat: out.cat || "meat", ings: out.ings, steps: out.steps, order: -Math.round(now / 1000), link: url, xhsAt: now, xhsBy: who };
         if (out.prep) dish.prep = out.prep;
         const items: unknown[] = [{ id: "dish:" + out.name, data: dish, by: who }];
-        if (photo) items.push({ id: "photo:" + out.name, data: { src: photo, from: "xhs", t: now }, by: who });
+        if (photoPath) items.push({ id: "photo:" + out.name, data: { path: photoPath, from: "xhs", t: now }, by: who });
         items.push({ id: "log:" + now + "-xhs" + Math.random().toString(36).slice(2, 6), data: { t: now, who, text: "菜谱里加了新菜：" + out.name + "（小红书）" }, by: who });
-        const r = await sb.rpc("mp_push", { h, items });
+        const r = await pushServer(sb, h, items); // 服务端写新图，不看 base（mp_push_server）
         if (r.error) errs.push("save: " + r.error.message); else saved = true;
       }
     } catch (e) { errs.push("save: " + (e as Error).message.slice(0, 120)); }
   }
 
   return json({
-    ...out, link: url, via, model, photo, saved, same,
+    ...out, link: url, via, model, photo, photoPath, saved, same,
     ...(body.debug ? { note: { ...n }, errs } : {}),
   });
 });

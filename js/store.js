@@ -49,13 +49,19 @@
     });
   }
 
+  function pushRpc() {
+    var n = cfg.pushRpc || LS.get("mp:pushrpc", null);
+    return n === "mp_push_guard_test" ? n : "mp_push";
+  }
   function pendingIds() { var m = {}; pending.forEach(function (p) { m[p.id] = true; }); return m; }
 
   function pushPending() {
     if (!pending.length) return Promise.resolve();
     var batch = pending.slice(0, 200);
     var maxSeq = batch[batch.length - 1].seq;
-    return rpc("mp_push", { h: household, items: batch.map(function (p) { return { id: p.id, data: p.data, deleted: p.deleted, by: p.by }; }) })
+    // base：这条写入是在哪个服务器版本上改的（照片记录保护用，小管家 #141986、Codex #141985）。
+    // 推送用的函数名平时是 mp_push；隔离测试时可以换成测试副本（只认测试家庭），见 hotfix/README.md
+    return rpc(pushRpc(), { h: household, items: batch.map(function (p) { var o = { id: p.id, data: p.data, deleted: p.deleted, by: p.by }; if (p.base) o.base = p.base; return o; }) })
       .then(function () {
         pending = pending.filter(function (p) { return p.seq > maxSeq; });
         save();
@@ -73,8 +79,9 @@
         if (mine[it.id]) return; // 本地还没推上去的，以本地为准
         var cur = items[it.id];
         if (cur && cur.at && it.at && cur.at === it.at && cur.deleted === it.deleted) return;
-        if (it.deleted) { if (cur && !cur.deleted) changed.push(it.id); items[it.id] = { deleted: true, at: it.at, by: it.by }; }
-        else { items[it.id] = { data: it.data, deleted: false, at: it.at, by: it.by }; changed.push(it.id); }
+        // sat：服务器上的版本（updated_at），下次改这条时当 base 带上去
+        if (it.deleted) { if (cur && !cur.deleted) changed.push(it.id); items[it.id] = { deleted: true, at: it.at, sat: it.at, by: it.by }; }
+        else { items[it.id] = { data: it.data, deleted: false, at: it.at, sat: it.at, by: it.by }; changed.push(it.id); }
       });
       // 删掉很久以前的「已删除」标记，省空间
       if (!since) Object.keys(items).forEach(function (k) { if (items[k].deleted && !mine[k]) delete items[k]; });
@@ -146,10 +153,15 @@
       var ids = [];
       list.forEach(function (x) {
         var del = !!x.deleted;
-        items[x.id] = del ? { deleted: true, at: now, by: who } : { data: x.data, deleted: false, at: now, by: who };
+        // base：照片记录用服务器打的内容版本 _ver（跟拉取用的 updated_at 分开，小管家 #141995）；别的记录不用
+        var prev = items[x.id], base = prev && !prev.deleted && prev.data && prev.data._ver ? String(prev.data._ver) : null;
+        // 同一条还在排队没推上去：沿用排队那条的 base（依据的还是那时看到的服务器版本）
+        var queued = pending.filter(function (p) { return p.id === x.id; })[0];
+        if (queued) base = queued.base || base;
+        items[x.id] = del ? { deleted: true, at: now, sat: prev && prev.sat, by: who } : { data: x.data, deleted: false, at: now, sat: prev && prev.sat, by: who };
         if (household) {
           pending = pending.filter(function (p) { return p.id !== x.id; });
-          pending.push({ id: x.id, data: del ? {} : x.data, deleted: del, by: who, seq: ++seq });
+          pending.push({ id: x.id, data: del ? {} : x.data, deleted: del, by: who, seq: ++seq, base: base });
         }
         ids.push(x.id);
       });

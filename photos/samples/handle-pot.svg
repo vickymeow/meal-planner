@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" width="900" height="600">
+  <!-- 验收样图（不含任何家里人信息）：带长柄的锅，锅柄伸到画面右边，兜底时锅柄不能被淡掉、裁掉 -->
+  <rect width="900" height="600" fill="#a9825a"/>
+  <rect x="470" y="262" width="410" height="46" rx="20" fill="#2f2a26"/>
+  <rect x="820" y="258" width="64" height="54" rx="18" fill="#5a3a24"/>
+  <circle cx="310" cy="290" r="250" fill="#2f2a26"/>
+  <circle cx="310" cy="290" r="222" fill="#3d3631"/>
+  <circle cx="310" cy="290" r="200" fill="#b8642e"/>
+  <circle cx="250" cy="240" r="46" fill="#7a3418"/><circle cx="360" cy="230" r="40" fill="#8c3d1c"/>
+  <circle cx="300" cy="330" r="52" fill="#7a3418"/><circle cx="390" cy="330" r="38" fill="#8c3d1c"/>
+  <path d="M200 300 L420 280 M220 360 L400 380" stroke="#6aa04a" stroke-width="9" stroke-linecap="round"/>
+  <text x="450" y="580" font-family="sans-serif" font-size="24" fill="#2b2118" text-anchor="middle">样图：带柄的锅（锅柄要完整）</text>
+</svg>

@@ -82,6 +82,7 @@
     view: "today",
     mode: LS.get("mp:mode", "plan"),
     planDay: cookBaseIso(), // 晚上 7 点以前默认今天，7 点以后默认明天（跟「照着做」一样）
+    homeDay: cookBaseIso(), // 首页看的那一天：一样，7 点以前今天，7 点以后明天
     famTab: "order",
     filter: "all",
     guestOpen: false,
@@ -182,18 +183,23 @@
   function guestCount(date) { return guests(date).reduce(function (s, g) { return s + (g.count || 1); }, 0); }
   function guestText(date) { return guests(date).map(function (g) { return g.label + " " + g.count + "位"; }).join("、"); }
   function totalPeople(date) { return homePeople(date).length + guestCount(date); }
+  // 人数照 mock 写中文：按平时四人、预计五人
+  function cnPeople(n) { var c = "零一二三四五六七八九十"; return n <= 10 ? c[n] : n < 20 ? "十" + (n % 10 ? c[n % 10] : "") : String(n); }
   function peopleText(date) {
     var away = D.PEOPLE.filter(function (p) { return !isHome(date, p.id); }), gc = guestCount(date);
-    if (!away.length && !gc) return "按平时 " + D.PEOPLE.length + " 人，还没人改";
-    return "预计 " + totalPeople(date) + " 人" + (away.length ? "，" + away.map(function (p) { return p.name; }).join("、") + "不在" : "") + (gc ? "，客人 " + gc + " 位" : "");
+    if (!away.length && !gc) return "按平时" + cnPeople(D.PEOPLE.length) + "人，还没人改";
+    return "预计" + cnPeople(totalPeople(date)) + "人" + (away.length ? "，" + away.map(function (p) { return p.name; }).join("、") + "不在" : "") + (gc ? "，客人 " + gc + " 位" : "");
   }
   // 早饭可以点好几样：存成 { dishes: [...], dish: 第一样 }（dish 留着给旧版本看）
   function bfPicks(date, pid) { var b = S.get("bf:" + date + ":" + pid); if (!b) return []; return (b.dishes && b.dishes.length) ? b.dishes.slice() : (b.dish ? [b.dish] : []); }
-  function bfPick(date, pid) { var l = bfPicks(date, pid); return l.length ? l.join("、") : null; }
+  // 显示用：存的还是 D.BF_SKIP（「今天不吃」，老数据也是它），带了日子的地方只写「不吃」（Codex #140112）
+  function bfShow(list) { return list.map(function (n) { return n === D.BF_SKIP ? "不吃" : n; }).join("、"); }
+  function bfPick(date, pid) { var l = bfPicks(date, pid); return l.length ? bfShow(l) : null; }
   function bfData(list, note) { var d = { dish: list[0], dishes: list }; note = trim(note || ""); if (note && list[0] !== D.BF_SKIP) d.note = note.slice(0, 60); return d; }
   function saveBf(date, pid, list, note) { S.put("bf:" + date + ":" + pid, bfData(list, note)); }
   // 某天的早饭：在家的人每人一份。没点的默认做鸡蛋三明治。
-  function bfOff(pid) { var x = S.get("bfoff:" + pid); return !!(x && x.v); }
+  // 2c：「长期不吃早饭」开关拿掉了。以前存的 bfoff 不再生效（不删数据），不吃就在那天点「这天不吃」
+  function bfOff(pid) { return false; }
   function bfNote(date, pid) { var b = S.get("bf:" + date + ":" + pid); return (b && b.note) || ""; }
   function bfList(date) {
     return homePeople(date, "bf").map(function (p) {
@@ -258,7 +264,8 @@
     var tokens = names.map(function (n) { return { k: "dish", s: n }; })
       .concat(D.PEOPLE.map(function (p) { return { k: "p", s: p.name, p: p }; }))
       .sort(function (a, b) { return b.s.length - a.s.length; });
-    var out = "", i = 0, str = String(text || "");
+    // 老近况里存的是「后天早饭：今天不吃」，只在显示时改成「不吃」，存量不动（Codex #140147）
+    var out = "", i = 0, str = String(text || "").replace(/早饭：今天不吃/g, "早饭：不吃");
     while (i < str.length) {
       var hit = null;
       for (var j = 0; j < tokens.length; j++) if (str.substr(i, tokens[j].s.length) === tokens[j].s) { hit = tokens[j]; break; }
@@ -343,11 +350,13 @@
   var DEVICE = LS.get("mp:dev", null) || (function () { var d = rnd() + rnd(); LS.set("mp:dev", d); return d; })();
   function needsPhoto(name) {
     var p = S.get("photo:" + name);
-    if (p && p.src) return false;
+    if (p && (p.src || p.path)) return false;
     if ((window.MP_PHOTOS || {})[name]) return false;
-    // 正在生成（别的手机也算）或刚失败过：先不重复要
-    if (p && p.pending && Date.now() - (p.t || 0) < 3 * 60 * 1000) return false;
-    if (p && p.failed && Date.now() - (p.t || 0) < 24 * 3600 * 1000) return false;
+    // 正在生成（别的手机也算）或刚失败过：先不重复要。
+    // 这些状态记在单独的 photojob:<菜>（小管家 #141964），不跟照片记录混；老版本写在 photo:<菜> 里的也照认
+    var j = S.get("photojob:" + name) || p;
+    if (j && j.pending && Date.now() - (j.t || 0) < 3 * 60 * 1000) return false;
+    if (j && j.failed && Date.now() - (j.t || 0) < 24 * 3600 * 1000) return false;
     return true;
   }
   function queueAiPhotos() {
@@ -366,9 +375,9 @@
     function release() { photoBusy = false; setTimeout(nextAiPhoto, 1500); }
     S.syncNow().then(function () {
       if (!needsPhoto(name)) return release();
-      S.put("photo:" + name, { pending: true, t: Date.now(), dev: me });
+      S.put("photojob:" + name, { pending: true, t: Date.now(), dev: me });
       return new Promise(function (res) { setTimeout(res, 2500); }).then(S.syncNow).then(function () {
-        var p = S.get("photo:" + name);
+        var p = S.get("photojob:" + name);
         if (!p || p.dev !== me) return release();
         var d = dish(name);
         return ai("photo", { name: name, hint: d && d.ings ? d.ings.slice(0, 5).map(function (x) { return x.split(/\s+/)[0]; }).join("、") : "" })
@@ -392,12 +401,47 @@
         return S.syncNow().then(function () { toast("「" + name + "」的新照片换好了"); again(); });
       }, function (e) {
         delete drawing[name];
-        toast(e && e.code === "photo_failed" ? "AI 画图现在用不了，原来的照片先留着" : "没画成，等一下再试");
+        toast(e && e.code === "photo_failed" ? "AI 画图现在用不了，原来的照片先留着" : e && e.code === "refresh" ? "App 有新版了，请刷新页面再试" : e && e.code === "paused" ? "AI 画图暂停中（照片存储在升级），原来的照片先留着" : e && e.code === "stale" ? "画的时候照片已经换过了，新画的没盖上去" : "没画成，等一下再试");
         again();
       });
   }
+  // 照片存储改私有（小管家 #140779 ①②，等 Vicky 点头再上线）：新照片记录里存 path（不含家庭密钥），
+  // 看的时候找 mp-ai 换一个几小时就过期的临时链接；拿到之前先用自带照片，拿到了重画一次
+  var signed = {}, signWant = {}, signTimer = null;
+  function signedSrc(path) {
+    var s = signed[path];
+    if (s && s.exp > Date.now() + 60000) return s.url;
+    signWant[path] = 1;
+    if (!signTimer) signTimer = setTimeout(flushSign, 80);
+    return null;
+  }
+  function flushSign() {
+    signTimer = null;
+    var paths = Object.keys(signWant); signWant = {};
+    if (!paths.length || !S.household()) return;
+    ai("sign", { paths: paths.slice(0, 100) }).then(function (r) {
+      var got = r && r.urls || {}, exp = Date.now() + (r && r.ttl ? r.ttl * 1000 : 3 * 3600 * 1000);
+      Object.keys(got).forEach(function (p) { signed[p] = { url: got[p], exp: exp }; });
+      if (!Object.keys(got).length) return;
+      renderAll();
+      // 开着的单子（做法页）不跟着 renderAll 重画：把里面的菜图换成刚签好的链接
+      document.querySelectorAll(".sheet img.dish-photo[data-dish]").forEach(function (i) {
+        var s = photoSrc(i.getAttribute("data-dish"));
+        if (s && i.getAttribute("src") !== s) i.setAttribute("src", s);
+      });
+    }, function () {});
+  }
+  var SAMPLE_PLATES = { "清蒸鲈鱼": "photos/samples/long-plate.svg", "红烧带鱼": "photos/samples/long-plate.svg", "番茄炒蛋": "photos/samples/handle-pot.svg", "红烧肉": "photos/samples/handle-pot.svg" };
+  // 原片 / 成片（Vicky #140711 第 11 条）：看哪一版存在 photoview:<菜>，跟照片记录分开（照片记录有同步保护，切换不去碰它）。
+  // 原片永远留着（photo 里的 path / src 不会被成片覆盖），切回原片、刷新、换手机都找得回。
+  // 成片：有抠好的图（photo.cutPath）就用它；没有就是原片加外沿淡出（兜底，不叫「抠好了」）。
+  // 淡边 / 原样只在做法页上切（css/unify.css）；首页、回望的版式不跟着变，只换用哪张图。
+  function photoView(name) { var v = S.get("photoview:" + name); return v && v.view === "raw" ? "raw" : "made"; }
   function photoSrc(name) {
+    if (ui.samplePlates && SAMPLE_PLATES[name]) return SAMPLE_PLATES[name];
     var p = S.get("photo:" + name);
+    if (p && p.cutPath && photoView(name) !== "raw") { var cu = signedSrc(p.cutPath); if (cu && !failedImg[cu]) return cu; }
+    if (p && p.path) { var su = signedSrc(p.path); if (su && !failedImg[su]) return su; }
     if (p && p.src && !failedImg[p.src]) return p.src;
     // App 自带的实拍照片（有授权，作者见「我的」→「图片来源」）
     var b = (window.MP_PHOTOS || {})[name];
@@ -413,7 +457,7 @@
   function dishMedia(name, cls) {
     var src = photoSrc(name);
     if (!src) return tileHTML(name, cls);
-    return '<img class="dish-photo ' + (cls || "") + '" src="' + esc(src) + '" alt="' + esc(name) + '" loading="lazy" decoding="async" data-dish="' + esc(name) + '" data-cls="' + esc(cls || "") + '">';
+    return '<img class="dish-photo ' + (cls || "") + (photoView(name) === "raw" ? " is-raw" : "") + '" src="' + esc(src) + '" alt="' + esc(name) + '" loading="lazy" decoding="async" data-dish="' + esc(name) + '" data-cls="' + esc(cls || "") + '">';
   }
   // 图片加载失败：换成暖色方块，不留破图
   document.addEventListener("error", function (e) {
@@ -712,7 +756,7 @@
       ? '<div class="away-banner">' + esc(bfAway.map(function (p) { return p.name; }).join("、")) + esc(dayName(id)) + "早饭不在家</div>" : "") +
       (away.length
       ? '<div class="away-banner">' + esc(away.map(function (p) { return p.name; }).join("、")) + eve + "不在家 · " + totalPeople(id) + " 个人吃</div>"
-      : '<div class="home-line"><span>🏠 ' + eve + (gc ? " <b>" + totalPeople(id) + " 人</b>吃饭" : bfAway.length ? "都在家吃" : "都在家吃饭") + "</span></div>");
+      : '<div class="home-line"><span>' + eve + (gc ? " <b>" + totalPeople(id) + " 人</b>吃饭" : bfAway.length ? "都在家吃" : "都在家吃饭") + "</span></div>");
     var gbox = $("guests-mom"), list = guests(id);
     if (!list.length) { gbox.hidden = true; gbox.innerHTML = ""; return; }
     gbox.hidden = false;
@@ -749,7 +793,7 @@
     if (laterBtn) chip.appendChild(btn("later-btn", w.later ? "拿回来" : "以后再做", function (e) { e.stopPropagation(); setLater(w, !w.later); }, (w.later ? "拿回来：" : "以后再做：") + w.dish));
     if (canRemove) {
       // 自己点的：随时能补备注、改备注
-      chip.appendChild(btn("note-btn", w.note ? "改备注" : "📝 备注", function (e) { e.stopPropagation(); openWishNote(w); }, (w.note ? "改备注：" : "加备注：") + w.dish));
+      chip.appendChild(btn("note-btn", w.note ? "改备注" : "备注", function (e) { e.stopPropagation(); openWishNote(w); }, (w.note ? "改备注：" : "加备注：") + w.dish));
       var x = btn("x", "×", function (e) {
         e.stopPropagation();
         S.del(w.id);
@@ -842,7 +886,6 @@
     var card = el("div", "plan-card" + (list.length ? " decided" : ""), '<div class="plan-meal">晚饭</div>');
     if (!list.length) {
       card.appendChild(btn("plan-empty", "＋ 定" + dayName(id) + "的晚饭", function () { openDinnerPicker(null); }));
-      card.appendChild(btn("random-link", "🎲 随便挑一道", function () { randomDish(id); }));
     } else {
       list.forEach(function (name, idx) {
         var w = wishOf(name), d = dish(name);
@@ -866,7 +909,6 @@
       var gc = guestCount(id);
       card.appendChild(el("div", "plan-serves", peopleText(id)));
       card.appendChild(btn("add-dish", "＋ 再加一道", function () { openDinnerPicker(null); }));
-      card.appendChild(btn("random-btn", "🎲 随便，再来一道", function () { randomDish(id); }));
     }
     box.appendChild(card);
   }
@@ -877,16 +919,8 @@
     log((how || "定了") + dayName(id) + "晚饭：" + name);
     return true;
   }
-  function randomDish(id) {
-    var have = dinner(id);
-    var pool = menuFor("dinner").map(function (d) { return d.name; }).filter(function (n) { return have.indexOf(n) === -1; });
-    if (!pool.length) { toast("菜谱里的菜都定上了"); return; }
-    var name = pool[Math.floor(Math.random() * pool.length)];
-    addDinner(id, name, "用「随便」定了");
-    toast("随便挑了：" + name);
-  }
-  function openDinnerPicker(replaceIdx) {
-    var id = ui.planDay, d = dayInfo(id);
+  function openDinnerPicker(replaceIdx, dayId) {
+    var id = dayId || ui.planDay, d = dayInfo(id);
     sheet.innerHTML = "<h3>" + (replaceIdx === null ? "定" + dayName(id) + "的晚饭" : "换一道") + '</h3><p class="sheet-sub">' + d.md + " " + d.weekday + "，点一下就定。</p>";
     var have = dinner(id);
     function choose(name) {
@@ -927,8 +961,8 @@
       }));
     }
     sin.addEventListener("input", showFound);
-    rest.appendChild(btn("rec-inline", "✨ 帮我想新菜", function () {
-      openRecommend({ meal: "dinner", pickText: "要这道，定进" + dayName(id), onPick: function (r) { addRec(r); choose(r.name); }, back: function () { openDinnerPicker(replaceIdx); } });
+    rest.appendChild(btn("rec-inline", "帮我想新菜", function () {
+      openRecommend({ meal: "dinner", pickText: "要这道，定进" + dayName(id), onPick: function (r) { addRec(r); choose(r.name); }, back: function () { openDinnerPicker(replaceIdx, id); } });
     }));
     sheet.appendChild(rest);
     var ws = wishes().filter(function (w) { return have.indexOf(w.dish) === -1 && w.meal !== "breakfast"; });
@@ -968,12 +1002,12 @@
     $("cook-when").textContent = d.rel || d.short;
     $("cook-date").textContent = d.md + " " + d.weekday;
     $("cook-meta").innerHTML = dayMetaHTML(id);
-    if (!reading) $("read-btn").textContent = "🔊 把" + dayName(id) + "的安排读给我听";
+    if (!reading) $("read-btn").textContent = "把" + dayName(id) + "的安排读给我听";
     prepareTts();
     var box = $("morning"); box.innerHTML = "";
-    if (id === tomorrowIso() && new Date().getHours() >= CUTOFF_HOUR && dinner(id).length) {
-      var preps = dinner(id).map(function (n) { var x = dish(n); return x && x.prep ? n + "：" + x.prep : ""; }).filter(Boolean);
-      var tag = dayName(id) + "晚饭·", miss = collectBuy().filter(function (it) { return !it.pantry && !boughtRecently(it.name) && !noNeed(it.name) && it.srcs.some(function (s) { return s.indexOf(tag) === 0; }); });
+    if (eveningTomorrow(id) && dinner(id).length) {
+      var pf = prepFor(id), miss = pf.miss;
+      var preps = pf.preps.map(function (p) { return p.name + "：" + p.prep; });
       if (preps.length || miss.length) {
         var tn = el("div", "m-card tonight-prep", '<div class="plan-meal">今晚先备</div>');
         preps.forEach(function (t) { tn.appendChild(el("div", "tp-line", "⏰ " + esc(t))); });
@@ -1002,7 +1036,6 @@
         '<div class="m-name">' + esc(g.name) + (g.people.length > 1 ? '<span class="m-count"> × ' + g.people.length + " 份</span>" : "") + "</div>" +
         '<div class="m-serves">' + esc(who) + "要吃" + esc(note) + "</div>" + noteTagHTML(g.notes));
       if (g.kind !== "any") dishClickRow(wrap, g.name);
-      wrap.appendChild(btn("done-btn", done ? "✓ 热好了" : "热好了", function () { if (!done) finishDish(id, key, g.name); }));
       bfCard.appendChild(wrap);
     });
     box.appendChild(bfCard);
@@ -1043,7 +1076,7 @@
     reading = false;
     try { speechSynthesis.cancel(); } catch (e) {}
     if (readAudio) { try { readAudio.pause(); } catch (e) {} }
-    $("read-btn").textContent = "🔊 再读一遍";
+    $("read-btn").textContent = "再读一遍";
   }
   function phoneVoice(text) {
     if (!window.speechSynthesis) { stopReading(); return; }
@@ -1190,17 +1223,8 @@
       hb.appendChild(grid);
     }
     // 2 · 我的早饭：总开关 + 可折叠
-    var off = bfOff(me);
-    var sw = $("fam-bf-switch"); sw.innerHTML = "";
-    var swRow = el("div", "bf-switch", '<span class="bs-txt">' + (off ? "我不吃早饭，不用点" : "我吃早饭") + "</span>");
-    var tg = el("button", "switch-btn" + (off ? "" : " on"), "<span></span>"); tg.type = "button";
-    tg.setAttribute("role", "switch"); tg.setAttribute("aria-checked", String(!off)); tg.setAttribute("aria-label", "我吃早饭");
-    tg.addEventListener("click", function () {
-      S.put("bfoff:" + me, { v: !off });
-      log(off ? "要吃早饭了" : "不吃早饭了");
-      toast(off ? "好了，记得点早饭" : "好了，妈妈不用做你的早饭");
-    });
-    swRow.appendChild(tg); sw.appendChild(swRow);
+    var off = false; // 2c：没有总开关了
+    $("fam-bf-switch").innerHTML = "";
     var homeDays = bfDays().filter(function (id) { return isHome(id, me, "bf"); });
     var picked = homeDays.filter(function (id) { return bfPick(id, me); });
     var nextId = homeDays[0], nextPick = nextId && (bfPick(nextId, me) || D.BF_FALLBACK || "");
@@ -1215,7 +1239,7 @@
       var label = !home ? '<span class="s-dish away">这天早饭不在家</span>'
         : pick ? '<span class="s-dish">' + esc(pick) + (bfPicks(id, me).some(function (n) { return stockOf(n) === "out"; }) ? '<span class="out-tag">有的吃完了，换一样</span>' : "") + (nt ? '<span class="note-tag">📝 ' + esc(nt) + "</span>" : "") + "</span>" : '<span class="s-dish none">还没点</span>';
       var row = el("div", "d-row", '<span class="s-day">' + d.short + "<small>" + (d.rel ? d.rel + " · " : "") + d.num + "日</small></span>" + label);
-      if (home && pick && pick !== D.BF_ANY && pick !== D.BF_SKIP && bfPicks(id, me).length === 1) dishClick(row.querySelector(".s-dish"), pick);
+      if (home && pick && pick !== D.BF_ANY && bfPicks(id, me)[0] !== D.BF_SKIP && bfPicks(id, me).length === 1) dishClick(row.querySelector(".s-dish"), pick);
       if (home) row.appendChild(btn("mini-btn", pick ? "换一道" : "选早饭", function () { openBreakfast(id); }, "点" + d.short + "的早饭"));
       bf.appendChild(row);
     });
@@ -1247,7 +1271,7 @@
   function setBreakfastList(id, list, note) {
     if (note === undefined) note = bfNote(id, ui.me);
     saveBf(id, ui.me, list, note);
-    var txt = list.join("、") + (trim(note || "") && list[0] !== D.BF_SKIP ? "（" + trim(note) + "）" : "");
+    var txt = bfShow(list) + (trim(note || "") && list[0] !== D.BF_SKIP ? "（" + trim(note) + "）" : "");
     log("定了" + dayName(id) + "早饭：" + txt);
     closeSheet();
     toast(dayName(id) + "早饭：" + txt);
@@ -1307,12 +1331,15 @@
     sheet.appendChild(nf.el);
     sheet.appendChild(save);
     var sp = el("div", "bf-special");
+    // 2c：同上次（照 mock）——前一天点过、和现在不一样才出
+    var pvs = prevBfPicks(id, ui.me).filter(function (n) { return n !== D.BF_ANY && (!dish(n) || stockOf(n) !== "out"); });
+    if (pvs.length && pvs.join("、") !== cur.join("、")) sp.appendChild(btn("bf-same", "同上次：" + pvs.join("、"), function () { setBreakfastList(id, pvs, nf.value()); }));
     [D.BF_ANY, D.BF_SKIP].forEach(function (n) {
-      sp.appendChild(btn(cur[0] === n ? "on" : "", n === D.BF_ANY ? "🤲 随便" : "🙅 今天不吃", function () { setBreakfast(id, n, n === D.BF_SKIP ? "" : nf.value()); }));
+      sp.appendChild(btn(cur[0] === n ? "on" : "", n === D.BF_ANY ? "随便" : "这天不吃", function () { setBreakfast(id, n, n === D.BF_SKIP ? "" : nf.value()); }));
     });
     sheet.appendChild(sp);
     sheet.appendChild(el("h4", null, "上面没有？"));
-    sheet.appendChild(btn("plan-empty bf-new-btn", "🌅 想吃新的早饭（家里还没有的）", function () { openNewBfWish(function () { openBreakfast(id, sel); }); }));
+    sheet.appendChild(btn("plan-empty bf-new-btn", "想吃新的早饭（家里还没有的）", function () { openNewBfWish(function () { openBreakfast(id, sel); }); }));
     sheet.appendChild(closeBtn("先不定，返回"));
     openSheet();
   }
@@ -1350,7 +1377,7 @@
     var who = ws.map(function (w) { return pname(w.person); }).join("、");
     sheet.innerHTML = "<h3>" + esc(name) + "</h3>" + '<p class="sheet-sub">' + esc(who || "有人") + "想吃的早饭，家里还没有。</p>";
     if (isMom()) {
-      sheet.appendChild(btn("sheet-close", "🛒 加到买菜清单", function () { addCustom(name, ""); closeSheet(); }));
+      sheet.appendChild(btn("sheet-close", "加到买菜清单", function () { addCustom(name, ""); closeSheet(); }));
       sheet.appendChild(btn("sheet-cta", "✓ 家里有了，可以点了", function () {
         var d = dish(name) || { name: name, meal: "breakfast", cat: guessCat(name), ings: [], steps: [], order: newOrder() };
         var nd = Object.assign({}, d, { meal: d.meal === "dinner" ? "both" : d.meal }); delete nd.stock;
@@ -1449,7 +1476,7 @@
       }));
     }
     input.addEventListener("input", showFound);
-    rest.appendChild(btn("rec-inline", "✨ 帮我想新菜", function () {
+    rest.appendChild(btn("rec-inline", "帮我想新菜", function () {
       openRecommend({ meal: "dinner", pickText: "想吃这道", onPick: function (r) { addRec(r); openCravePicker(r.name, true); }, back: openOrderSheet });
     }));
     rest.appendChild(el("h4", null, "从菜谱里挑"));
@@ -1510,10 +1537,11 @@
   function firstSaturday() { var ds = days(); for (var i = 0; i < ds.length; i++) if (fromIso(ds[i]).getDay() === 6) return ds[i]; return ds[1]; }
   function setGuestOpen(open) {
     ui.guestOpen = !!open;
+    if (!open && ui.guestEditId) { ui.guestEditId = null; $("guest-name").value = ""; }
     if (open && (!ui.guestDay || days().indexOf(ui.guestDay) === -1)) ui.guestDay = firstSaturday();
     $("guest-body").hidden = !open;
     var b = $("guest-fold-btn");
-    b.textContent = open ? "收起" : "＋ 有客人来";
+    b.textContent = open ? "收起" : "＋ 有客来";
     b.setAttribute("aria-expanded", String(!!open));
     renderGuests();
   }
@@ -1524,6 +1552,8 @@
     var note = $("guest-collapsed-note");
     note.hidden = ui.guestOpen || !list.length;
     note.innerHTML = list.length ? "🎉 <b>已加：</b>" + list.map(function (g) { return esc(dayInfo(g.date).short + " " + g.label + " " + g.count + " 位"); }).join("；") : "";
+    if (ui.guestEditId && !S.get(ui.guestEditId)) ui.guestEditId = null; // 别的手机取消了
+    $("guest-add-btn").textContent = ui.guestEditId ? "保存修改" : "＋ 加上客人";
     if (!ui.guestOpen) return;
     var dr = $("guest-day-row"); dr.innerHTML = "";
     days().forEach(function (id) {
@@ -1541,24 +1571,448 @@
     if (!list.length) { lb.appendChild(el("div", "guest-none", "最近没有客人。")); return; }
     list.forEach(function (g) {
       var d = dayInfo(g.date);
-      var row = el("div", "guest-item-row", '<span aria-hidden="true" style="font-size:24px">🎉</span><span class="gi-main">' + esc(g.label) + " · " + g.count + " 位<small>" + d.short + " " + d.md + (g.by ? " · " + esc(pname(g.by)) + "加的" : "") + "</small></span>");
+      var row = el("div", "guest-item-row" + (ui.guestEditId === g.id ? " editing" : ""), '<span aria-hidden="true" style="font-size:24px">🎉</span><span class="gi-main">' + esc(g.label) + " · " + g.count + " 位<small>" + d.short + " " + d.md + (g.by ? " · " + esc(pname(g.by)) + "加的" : "") + "</small></span>");
+      row.appendChild(btn("mini-btn g-edit", "改", function () { editGuest(g.id); }, "改客人" + g.label));
       row.appendChild(btn("custom-del", "取消", function () {
+        if (ui.guestEditId === g.id) { ui.guestEditId = null; $("guest-name").value = ""; }
         S.del(g.id); log("取消了" + dayName(g.date) + "的客人：" + g.label);
         toast("取消了：" + g.label);
       }, "取消客人" + g.label));
       lb.appendChild(row);
     });
   }
+  // 改客人：把原来的哪天、名字、几位填回去，按钮变「保存修改」，存回同一条
+  function editGuest(gid) {
+    var g = S.get(gid); if (!g) return;
+    ui.guestEditId = gid; ui.guestDay = g.date; ui.guestCount = g.count || 1;
+    $("guest-name").value = g.label || "";
+    if (!ui.guestOpen) setGuestOpen(true); else renderGuests();
+    try { $("guest-name").focus(); } catch (e) {}
+  }
   $("guest-fold-btn").addEventListener("click", function () { setGuestOpen(!ui.guestOpen); });
   $("guest-add-btn").addEventListener("click", function () {
     var inp = $("guest-name"), label = trim(inp.value);
     if (!label) { toast("先写客人是谁"); inp.focus(); return; }
     var id = ui.guestDay || firstSaturday();
+    var old = ui.guestEditId && S.get(ui.guestEditId);
+    if (old) {
+      S.put(ui.guestEditId, Object.assign({}, old, { date: id, label: label, count: ui.guestCount }));
+      ui.guestEditId = null; inp.value = "";
+      log("改了客人：" + dayName(id) + " " + label + " " + ui.guestCount + "位");
+      toast("改好了：" + dayName(id) + " " + label + " " + ui.guestCount + " 位");
+      renderGuests();
+      return;
+    }
     S.put("guest:" + Date.now() + "-" + rnd(), { date: id, label: label, count: ui.guestCount, by: ui.me });
     log("加了客人：" + dayName(id) + " " + label + " " + ui.guestCount + "位");
     inp.value = "";
     toast("加上了！" + dayName(id) + "：" + label + " " + ui.guestCount + " 位");
   });
+
+  // =====================================================================
+  //  首页：一次只讲一天（妈妈、家里人共用一个，按人显示不同的东西）
+  //  白天打开先看今天，晚上 7 点以后先看明天。定一周 / 照着做、我的安排 / 本周菜单还在，从首页进。
+  // =====================================================================
+  var CNUM = "零一二三四五六七八九十";
+  function cnNum(n) { if (n <= 10) return CNUM[n]; if (n < 20) return "十" + CNUM[n - 10]; return CNUM[Math.floor(n / 10)] + "十" + (n % 10 ? CNUM[n % 10] : ""); }
+  function cnCount(n) { return n === 2 ? "两" : cnNum(n); }
+  function eveningTomorrow(id) { return id === tomorrowIso() && new Date().getHours() >= CUTOFF_HOUR; }
+  // 明天晚饭：今晚要备的（菜谱里写的 prep），和还没买的
+  function prepFor(id) {
+    var preps = dinner(id).map(function (n) { var x = dish(n); return x && x.prep ? { name: n, prep: x.prep } : null; }).filter(Boolean);
+    var tag = dayName(id) + "晚饭·";
+    var miss = collectBuy().filter(function (it) { return !it.pantry && !itemBought(it) && !noNeed(it.name) && it.srcs.some(function (s) { return s.indexOf(tag) === 0; }); });
+    return { preps: preps, miss: miss };
+  }
+  function dinnerDone(id, name) { return !!S.get("done:" + id + ":dn:" + name); }
+  function homeDayWord(id) { var d = dayInfo(id); return d.rel === "今天" ? "今晚" : d.rel === "明天" ? "明日" : d.rel === "后天" ? "后日" : d.short; }
+  // 标题：一味 / 两味 / 三味（跟着菜数）；没定菜「留白」；今晚的都做好了「趁热」
+  function homeTitle(id) {
+    var dn = dinner(id);
+    if (!dn.length) return "留白";
+    if (id === todayIso() && dn.every(function (n) { return dinnerDone(id, n); })) return "趁热";
+    return cnCount(dn.length) + "味";
+  }
+  // 农历（返工⑨）：用浏览器自带的中国农历（Intl 的 chinese 历法），离线、不用另装库。
+  // 不同浏览器给的格式不一样（「冬月初八」或「11月8」），这里统一成「冬月初八」「闰四月十五」这种写法；算不出来就不写
+  var LUNAR_M = ["", "正月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "冬月", "腊月"];
+  function lunarDay(n) { var c = "零一二三四五六七八九十"; return n <= 10 ? "初" + c[n] : n < 20 ? "十" + c[n - 10] : n === 20 ? "二十" : n < 30 ? "廿" + c[n - 20] : "三十"; }
+  var lunarFmt = null;
+  function lunarText(date) {
+    try {
+      if (!lunarFmt) lunarFmt = new Intl.DateTimeFormat("zh-CN-u-ca-chinese", { month: "long", day: "numeric" });
+      var parts = lunarFmt.formatToParts(date), m = "", d = "";
+      parts.forEach(function (p) { if (p.type === "month") m = p.value; if (p.type === "day") d = p.value; });
+      var leap = /闰/.test(m), mn = m.replace(/闰|月/g, "");
+      if (/^\d+$/.test(mn)) mn = LUNAR_M[+mn]; else mn = m.replace(/闰/, "").replace(/十一月/, "冬月").replace(/十二月/, "腊月").replace(/^一月/, "正月");
+      if (!/月$/.test(mn)) mn += "月";
+      if (/^\d+$/.test(d)) d = lunarDay(+d);
+      return mn && d ? (leap ? "闰" : "") + mn + d : "";
+    } catch (e) { return ""; }
+  }
+  window.__mpLunar = lunarText; // 给 smoke 核农历用
+  function fullDateText(id) { var d = dayInfo(id); return (d.rel ? d.rel + "　" : "") + cnNum(d.date.getMonth() + 1) + "月" + cnNum(d.date.getDate()) + "　" + d.short; }
+  function wishLine(w) { return pname(w.person) + " " + craveOf(w.level || 1).label + (w.note ? "，" + w.note : ""); }
+  function wishGroups(list) { var o = {}, out = []; list.forEach(function (w) { if (!o[w.dish]) { o[w.dish] = []; out.push(o[w.dish]); } o[w.dish].push(w); }); return out; }
+  // 妈妈「改日再说」：这道菜所有人的想吃一起挪走 / 拿回来
+  function laterAll(name, on) {
+    var ops = allWishes().filter(function (w) { return w.dish === name && w.meal !== "breakfast" && !!w.later !== on; }).map(function (w) {
+      var data = Object.assign({}, w); delete data.id; data.later = on; return { id: w.id, data: data };
+    });
+    if (!ops.length) return;
+    undoStart(); S.putMany(ops);
+    undoOffer(on ? "「" + name + "」改日再说" : "「" + name + "」拿回来了");
+  }
+  var EMPTY_PLATE = '<svg class="hm-ep" viewBox="0 0 300 300" aria-hidden="true"><defs><radialGradient id="hm-eg" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#fffdf7"/><stop offset=".7" stop-color="#f3ead8"/><stop offset="1" stop-color="#ddd0b8"/></radialGradient></defs><circle cx="150" cy="150" r="146" fill="url(#hm-eg)"/><circle cx="150" cy="150" r="143" fill="none" stroke="#b99f78" stroke-width="1.5"/><circle cx="150" cy="150" r="100" fill="none" stroke="#d8c9ad" stroke-width="5" opacity=".6"/><circle cx="148" cy="147" r="99" fill="#fbf6ea"/></svg>';
+  function attr(s) { return esc(s); }
+  function prepChecked(id, name) { return !!LS.get("mp:prepck", {})[id + ":" + name]; }
+
+  function homeBreakfastMom(id) {
+    var list = bfList(id), groups = [], by = {}, unpicked = [], skip = [], eat = {};
+    list.forEach(function (it) {
+      if (it.kind === "skip") { if (skip.indexOf(it.person) === -1) skip.push(it.person); return; }
+      eat[it.person] = 1;
+      if (it.kind === "fallback") { unpicked.push(it.person); return; }
+      var k = it.kind === "any" ? D.BF_ANY : it.name;
+      if (!by[k]) { by[k] = { name: k, any: it.kind === "any", people: [] }; groups.push(by[k]); }
+      by[k].people.push({ id: it.person, note: it.note || "" });
+    });
+    var away = peopleInOrder().filter(function (p) { return !isHome(id, p.id, "bf"); }).map(function (p) { return p.id; });
+    function who(pid, note, off) {
+      var p = person(pid);
+      return '<span class="hm-whob' + (off ? " off" : "") + '">' + avatarHTML(p, "hm-sav") + esc(pid === ui.me ? "我" : p.name) + (note ? "<em>" + esc(note) + "</em>" : "") + "</span>";
+    }
+    var h = '<section class="hm-cd hm-bf"><h2 class="hm-hd">' + esc(dayName(id)) + "的早点<span>" + cnPeople(Object.keys(eat).length) + "人</span></h2>";
+    h += groups.map(function (g) {
+      return '<div class="hm-bl">' + (g.any ? '<div class="dish-tile hm-bl-pl" aria-hidden="true">随</div>' : '<button type="button" class="hm-bl-pic" data-act="recipe" data-name="' + attr(g.name) + '" aria-label="看' + attr(g.name) + '的做法">' + dishMedia(g.name, "hm-bl-pl") + "</button>") +
+        "<div><b>" + esc(g.any ? "随便，妈妈定" : g.name) + " " + g.people.length + " 份" + (stockOf(g.name) === "out" ? '<span class="out-tag">吃完了</span>' : "") + "</b><p>" + g.people.map(function (x) { return who(x.id, x.note); }).join("") + "</p></div></div>";
+    }).join("");
+    if (away.length || skip.length) h += '<div class="hm-bl na"><div><b>不用备</b><p>' + away.map(function (pid) { return who(pid, "不在家", 1); }).join("") + skip.map(function (pid) { return who(pid, "不吃", 1); }).join("") + "</p></div></div>";
+    if (unpicked.length) h += '<div class="hm-bl na"><div><b>还没点</b><p>' + unpicked.map(function (pid) { return who(pid, "", 1); }).join("") + "</p></div></div>";
+    if (!list.length && !away.length) h += '<p class="hm-hs">这天没人在家吃早饭。</p>';
+    if (isHome(id, ui.me, "bf")) h += '<button type="button" class="hm-lk" data-act="bf">选我的早餐</button>';
+    return h + "</section>";
+  }
+  function homeBreakfastMine(id) {
+    var me = ui.me, home = isHome(id, me, "bf"), picks = bfPicks(id, me), nt = bfNote(id, me);
+    var label = !home ? "不在家吃" : bfOff(me) ? "不吃早饭" : picks[0] === D.BF_SKIP ? "这天不吃" : picks.length ? picks.join("、") : "还没点";
+    var real = home && picks.filter(function (n) { return n !== D.BF_ANY && n !== D.BF_SKIP; });
+    var h = '<section class="hm-cd hm-bf"><h2 class="hm-hd">' + esc(dayName(id)) + "的早点</h2>";
+    h += '<button type="button" class="hm-bl hm-mb" data-act="' + (home ? "bf" : "bfhome") + '">' + (real && real.length ? real.slice(0, 2).map(function (n) { return dishMedia(n, "hm-bl-pl"); }).join("") : "") +
+      "<div><b>" + esc(label) + "</b>" + (home && nt ? "<p>" + esc(nt) + "</p>" : "") + '</div><span class="hm-chg">' + (home ? "选我的早餐" : "改成在家") + "</span></button>";
+    // 照 mock：这天还没点、前一天点过 →「同上次：…」一下点好
+    var pv = prevBfPicks(id, me);
+    if (home && !bfOff(me) && !picks.length && pv.length) h += '<button type="button" class="hm-go" data-act="bfsame">同上次：' + esc(pv.join("、")) + "</button>";
+    return h + "</section>";
+  }
+  function prevBfPicks(id, pid) {
+    var p = iso(addDays(fromIso(id), -1));
+    return isHome(p, pid, "bf") ? bfPicks(p, pid).filter(function (n) { return n !== D.BF_SKIP; }) : [];
+  }
+  function homeWishes(id) {
+    var mom = isMom(), dn = dinner(id);
+    var live = wishes().filter(function (w) { return w.meal !== "breakfast" && dn.indexOf(w.dish) === -1; });
+    var later = laterWishes().filter(function (w) { return w.meal !== "breakfast"; });
+    function row(ws, isLater) {
+      var n = ws[0].dish, pd = plannedDay(n), mine = ws.filter(function (w) { return w.person === ui.me; })[0];
+      return '<div class="hm-w"><button type="button" class="hm-w-pic" data-act="recipe" data-name="' + attr(n) + '" aria-label="看' + attr(n) + '的做法">' + dishMedia(n, "hm-w-pl") + "</button>" +
+        '<div class="hm-w-main"><b>' + esc(n) + newTag(n) + "</b>" + ws.map(function (w) { return "<small>" + esc(wishLine(w)) + "</small>" + (w.msg ? '<small class="hm-th">「' + esc(w.msg) + "」</small>" : ""); }).join("") +
+        (pd ? '<small class="hm-pd">已排在' + esc(dayName(pd)) + "</small>" : "") +
+        (mom ? '<button type="button" class="hm-lk sm" data-act="' + (isLater ? "unlater" : "later") + '" data-name="' + attr(n) + '">' + (isLater ? "拿回来" : "改日再说") + "</button>"
+          : mine ? '<button type="button" class="hm-lk sm" data-act="note" data-id="' + attr(mine.id) + '">' + (mine.note ? "改备注" : "加备注") + "</button>" : "") +
+        "</div>" + (mom && !isLater ? '<button type="button" class="hm-go" data-act="pick" data-name="' + attr(n) + '">就做它</button>' : "") + "</div>";
+    }
+    var sub = mom ? (dn.length ? "还没轮到的几道" : "挑一道，写进" + homeDayWord(id).replace("今晚", "今晚") + "的菜单") : "妈妈看得到";
+    var h = '<section class="hm-cd hm-wi"><h2 class="hm-hd">心愿</h2><p class="hm-hs">' + esc(sub) + "</p>";
+    var gs = wishGroups(live);
+    h += gs.length ? gs.map(function (ws) { return row(ws, false); }).join("") : '<p class="hm-empty">' + (mom ? "还没人说想吃什么。" : "还没人说想吃什么，你先来？") + "</p>";
+    var lg = wishGroups(later);
+    if (lg.length && mom) {
+      h += '<button type="button" class="hm-lk" data-act="lateropen" aria-expanded="' + !!ui.homeLaterOpen + '">改日再说的' + cnCount(lg.length) + "道 " + (ui.homeLaterOpen ? "收起" : "›") + "</button>";
+      if (ui.homeLaterOpen) h += lg.map(function (ws) { return row(ws, true); }).join("");
+    }
+    h += "</section>";
+    h += mom ? '<button type="button" class="hm-b" data-act="menu">翻翻菜谱</button>' : '<button type="button" class="hm-b" data-act="order">添一道想吃的</button>';
+    return h;
+  }
+  // =====================================================================
+  //  书签和信笺（返工⑦，照第二版 mock）：家里人在自己手机上说一句，孩子替他写给做饭的姥姥，夹进那顿饭里。
+  //  原话转述一字不添：只把称呼里的「妈妈」换成「姥姥」，句末补标点。谁在自己手机上写就是谁说的。
+  //  画先用现成的简笔画；孩子真画的画、录音要存照片存储，等存储改私有上线后再开（小管家 #140779）。
+  //  孩子的名字不进仓库：存在家里的同步库 meta:child.name，没有就叫「小宝」。
+  // =====================================================================
+  function childName() { var m = S.get("meta:child"); return (m && m.name) || "小宝"; }
+  var RELN = { vicky: "妈妈", chen: "爸爸", dad: "姥爷", mom: "姥姥" }; // 从孩子这边叫
+  // 正文只放原话（一个字不添，只把称呼「妈妈」换「姥姥」、句末补标点）；谁说的写在落款（小管家 #141212，照 mock）
+  function noteLine(x) {
+    if (x.preset) return x.text;
+    var t = String(x.text || "").trim().replace(/妈妈/g, "姥姥");
+    return t + (/[。！？!?~～…]$/.test(t) ? "" : "。");
+  }
+  function noteSign(x) { return x.preset ? childName() + "替" + (RELN[x.by] || "") + "写" : (RELN[x.by] || "") + "说，" + childName() + "写"; }
+  function notesFor(name, date) { return S.list("note:").map(function (x) { return Object.assign({ id: x.id }, x.data); }).filter(function (x) { return (!name || x.dish === name) && (!date || x.date === date); }).sort(function (a, b) { return (a.t || 0) - (b.t || 0); }); }
+  function unreadNotes() { return notesFor().filter(function (x) { return !x.ok; }); }
+  function drawKey(t) { return /小红花/.test(t) ? "fl" : /谢|辛苦|爱/.test(t) ? "g6" : /小时候|早上|早饭/.test(t) ? "g3" : /焦|饼|蛋/.test(t) ? "g2" : /拌饭|米饭|下饭/.test(t) ? "g4" : /汤|碗|鲜|藕/.test(t) ? "g1" : "g5"; }
+  // 现成的简笔画（照 mock 的 DO：一个圈、两个点、一个笑；手脚一根线）
+  var DOO = (function () {
+    var K = "#4a3325", R = "#e8563a", Y = "#f0a11e", B = "#3f8fd0", G = "#5a9a3a";
+    function l(d, c) { return '<path d="' + d + '"' + (c ? ' stroke="' + c + '"' : "") + "/>"; }
+    function o(x, y, r, c) { return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '"' + (c ? ' stroke="' + c + '"' : "") + "/>"; }
+    function dot(x, y) { return '<path d="M' + x + " " + y + 'v.1" stroke-width="5.5"/>'; }
+    function hd(x, y, k) { return o(x, y, 23) + dot(x - 8, y - 2) + dot(x + 8, y - 2) + l("M" + (x - 7) + " " + (y + 8) + "q7 7 14 0") + (k === "q" ? l("M" + (x - 22) + " " + (y - 8) + "q-13-5-15 9M" + (x + 22) + " " + (y - 8) + "q13-5 15 9") : k === "l" ? o(x, y - 31, 8) : l("M" + (x - 7) + " " + (y - 23) + "l-3-9M" + x + " " + (y - 24) + "v-10M" + (x + 7) + " " + (y - 23) + "l3-9")); }
+    function bd(x, y, c, a, w) { return (w ? l("M" + x + " " + (y + 23) + "v42") : l("M" + x + " " + (y + 23) + "l-20 44h40z", c)) + l(w ? "M" + x + " " + (y + 65) + "l-12 26M" + x + " " + (y + 65) + "l12 26" : "M" + (x - 8) + " " + (y + 67) + "v24M" + (x + 8) + " " + (y + 67) + "v24") + l(a); }
+    function ht(x, y, s) { return '<g transform="translate(' + x + " " + y + ") scale(" + (s || 1) + ')">' + l("M0 14C-20-1-11-17 0-6 11-17 20-1 0 14z", R) + "</g>"; }
+    function bowl(x, y, c) { return l("M" + (x - 25) + " " + y + "h50q-3 24-25 24t-25-24z", c); }
+    function st(x, y) { return l("M" + (x - 9) + " " + y + "q-5-6 0-11t0-11M" + (x + 9) + " " + y + "q-5-6 0-11t0-11", "#b79b80"); }
+    function fw(x, y, s) { return '<g transform="translate(' + x + " " + y + ") scale(" + s + ')">' + l("M0 14v46M0 44q14 0 17-13-15-1-17 13", G) + [0, 72, 144, 216, 288].map(function (a) { return '<circle cy="-15" r="8.5" stroke="' + R + '" transform="rotate(' + a + ')"/>'; }).join("") + o(0, 0, 7, Y) + "</g>"; }
+    function sv(s, t) { return '<svg class="doo" viewBox="0 0 200 160" role="img" aria-label="' + t + '"><g fill="none" stroke="' + K + '" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">' + s + "</g></svg>"; }
+    return {
+      g1: sv(hd(100, 40, "q") + bd(100, 40, Y, "M91 72 68 84M109 72l23 12") + '<g fill="#fffbf1">' + bowl(100, 86, B) + "</g>" + st(152, 74) + st(48, 74), "端着一碗汤"),
+      g2: sv(hd(62, 46, "q") + bd(62, 46, Y, "M54 78 36 94M70 78l26 2") + o(142, 82, 30, Y) + dot(133, 78) + dot(151, 78) + l("M133 90q9 8 18 0") + l("M100 118q42 16 84 0", B) + l("M124 64l5 4M158 66l5-4M166 92l5 2M116 90l4 2", G), "和一张大蛋饼"),
+      g3: sv(o(44, 42, 17, Y) + l("M44 14V8M44 76v-6M16 42h-6M78 42h-6M24 22l-4-4M64 22l4-4M24 62l-4 4M64 62l4 4", Y) + hd(130, 50, "q") + bd(130, 50, R, "M122 82 98 66M138 82l24-16"), "太阳出来了，说早上好"),
+      g4: sv(hd(84, 50, "y") + bd(84, 50, "", "M84 84l-24 10M84 84l34 6", 1) + bowl(140, 92, B) + l("M117 91q4-20 23-20t23 20") + l("M150 66l18-30M158 69l18-28", R), "姥爷和一大碗米饭"),
+      g5: sv(hd(100, 50, "q") + bd(100, 50, Y, "M92 82 64 58M108 82l28-24") + ht(48, 46, 1) + ht(152, 46, 1), "举着两颗爱心"),
+      g6: sv(hd(54, 62, "q") + bd(54, 62, Y, "M46 92 28 106M62 92l38 14") + hd(144, 56, "l") + bd(144, 56, B, "M136 88l-36 18M152 88l20 14") + ht(100, 34, 1.1), "和姥姥手拉手"),
+      fl: sv(hd(62, 52, "q") + bd(62, 52, Y, "M54 84 36 100M70 84l70 8") + fw(142, 50, 1.3), "送你一朵小红花")
+    };
+  })();
+  var DOO_KEYS = ["g1", "g2", "g3", "g4", "g5", "g6", "fl"];
+  // 一张信笺：画、原话、落款（哪顿饭、哪天、谁写的）
+  function paperHTML(x) {
+    var di = dayInfo(x.date);
+    return '<article class="bm-paper"><div class="bm-dd">' + (DOO[x.g] || DOO.g5) + '</div><p class="bm-ht">' + esc(noteLine(x)) + "</p>" +
+      "<footer><span>" + esc(x.dish) + "<br>" + esc(di.md) + "</span><b>" + esc(noteSign(x)) + "</b></footer></article>";
+  }
+  function presetLines(name) {
+    return (isNewDish(name) ? ["今天又辛苦姥姥做新菜啦！"] : []).concat([name + "很好吃，送给姥姥一朵小红花。", name + "，下次还要！", "姥姥做的饭，我吃光光啦！", "姥姥辛苦啦，今天早点睡。"]);
+  }
+  var noteDraft = null;
+  function openNoteWrite(name, date) {
+    if (!noteDraft || noteDraft.dish !== name || noteDraft.date !== date) noteDraft = { dish: name, date: date, text: "", preset: false, g: "g5", by: ui.me };
+    sheet.innerHTML = "<h3>夹一枚书签</h3>" + '<p class="sheet-sub">你说，' + esc(childName()) + "写</p>";
+    var ta = el("textarea", "add-input bm-ta"); ta.rows = 2; ta.maxLength = 80; ta.placeholder = "今天的饭很好吃……"; ta.setAttribute("aria-label", "你想说的话"); ta.id = "bm-text";
+    ta.value = noteDraft.preset ? "" : noteDraft.text;
+    sheet.appendChild(ta);
+    sheet.appendChild(el("p", "bm-who", esc(pname(ui.me)) + "说的"));
+    sheet.appendChild(btn("sheet-cta", "写好了", function () {
+      var t = trim(ta.value);
+      if (!t) { toast("先写一句"); ta.focus(); return; }
+      noteDraft.text = t; noteDraft.preset = false; noteDraft.g = drawKey(t); openNotePreview();
+    }));
+    sheet.appendChild(el("h4", null, "或者，挑一句"));
+    var fx = el("div", "bm-fx");
+    presetLines(name).forEach(function (t) { fx.appendChild(btn("bm-fxb", t, function () { noteDraft.text = t; noteDraft.preset = true; noteDraft.g = drawKey(t); openNotePreview(); })); });
+    sheet.appendChild(fx);
+    sheet.appendChild(closeBtn("先不夹了"));
+    openSheet();
+  }
+  function openNotePreview() {
+    var x = noteDraft;
+    sheet.innerHTML = '<div class="bm-pv">' + paperHTML(x) + "</div>";
+    var op = el("div", "bm-op");
+    op.appendChild(btn("mini-btn", "换一张画", function () { x.g = DOO_KEYS[(DOO_KEYS.indexOf(x.g) + 1) % DOO_KEYS.length]; openNotePreview(); }));
+    op.appendChild(el("span", "bm-later", "真画的画、录一段声音：等照片存储改好再开"));
+    sheet.appendChild(op);
+    sheet.appendChild(btn("sheet-cta bm-ok", "夹进这一页", function () {
+      S.put("note:" + Date.now() + "-" + rnd(), { dish: x.dish, date: x.date, by: ui.me, text: x.text, preset: !!x.preset, g: x.g, ok: false, t: Date.now() });
+      log("夹了一枚书签：" + x.dish);
+      noteDraft = null; closeSheet(); toast("书签夹好了");
+    }));
+    sheet.appendChild(btn("sheet-close", "回去改", function () { openNoteWrite(x.dish, x.date); }));
+    openSheet();
+  }
+  // 读书签：一枚一枚翻；妈妈读到最后一枚「收好」（家里人那边会知道）
+  function openNoteReader(list) {
+    if (!list.length) return;
+    var k = 0;
+    function show() {
+      var x = list[k], last = k === list.length - 1, unread = isMom() && list.some(function (y) { return !y.ok; });
+      sheet.innerHTML = '<div class="bm-pv">' + paperHTML(x) + "</div>" + (list.length > 1 ? '<p class="bm-lc">' + cnNum(k + 1) + " / " + cnNum(list.length) + "</p>" : "");
+      if (!last) sheet.appendChild(btn("sheet-cta", "下一枚", function () { k++; show(); }));
+      else if (unread) sheet.appendChild(btn("sheet-cta bm-take", "收好", function () {
+        var ops = list.filter(function (y) { return !y.ok; }).map(function (y) { var d = Object.assign({}, y); delete d.id; d.ok = true; return { id: y.id, data: d }; });
+        S.putMany(ops);
+        var who = list.map(function (y) { return pname(y.by); }).filter(function (v, i, a) { return a.indexOf(v) === i; });
+        log("收好了" + who.join("、") + "的书签");
+        closeSheet(); toast("收好了，" + who.join("、") + "会知道");
+      }));
+      // 未读时「先不看了 / 夹回去」是暂缓；已经读过、回头翻看的写「返回菜品」（Codex #141204）
+      sheet.appendChild(closeBtn(!unread ? "返回菜品" : last ? "夹回去" : "先不看了"));
+      openSheet();
+    }
+    show();
+  }
+  function noteInboxHTML() {
+    var a = isMom() ? unreadNotes() : [];
+    if (!a.length) return "";
+    var who = a.map(function (x) { return RELN[x.by] || pname(x.by); }).filter(function (v, i, arr) { return arr.indexOf(v) === i; });
+    return '<button type="button" class="bm-ib" data-act="bminbox"><span><b>' + esc(childName()) + "夹了" + cnCount(a.length) + "枚书签</b>" + esc(who.join("、")) + "的话，写在里面</span><i aria-hidden=\"true\">›</i></button>";
+  }
+  function notePeekHTML(name, date) {
+    var a = notesFor(name, date);
+    if (!a.length) return "";
+    return '<button type="button" class="bm-pk" data-act="bmread" data-name="' + attr(name) + '"><b>' + esc(childName()) + "夹了" + cnCount(a.length) + "枚书签</b><i>抽出来看看</i></button>";
+  }
+
+  function renderHome() {
+    var root = $("home-root"); if (!root || !ui.me) return;
+    var ds = days();
+    if (!ui.homeDay || ds.indexOf(ui.homeDay) === -1) ui.homeDay = cookBaseIso();
+    var id = ui.homeDay, mom = isMom(), dn = dinner(id), me = person(ui.me);
+    var eve = eveningTomorrow(id), pf = eve && dn.length ? prepFor(id) : null;
+    $("view-home").classList.toggle("is-mom", mom);
+    // 「有客来」用原来那套（输入框、哪天、几位）：先摘下来，画完再放回「谁来吃」里
+    var gl = $("guest-lite"), focus = gl && gl.contains(document.activeElement) ? document.activeElement : null;
+    if (gl && gl.parentNode) gl.parentNode.removeChild(gl);
+    var h = '<div class="hm-bar"><div class="hm-days" role="tablist" aria-label="看哪天">' + ds.map(function (x) {
+      var di = dayInfo(x);
+      return '<button type="button" role="tab" data-act="day" data-id="' + x + '" aria-selected="' + (x === id) + '"' + (x === id ? ' class="on"' : "") + ' aria-label="' + attr(dayName(x) + " " + di.md + di.weekday) + '">' + esc(dayName(x)) + "</button>";
+    }).join("") + '</div><button type="button" class="hm-me" data-act="me" aria-label="' + attr(me.name) + '，我的页面">' + avatarHTML(me) + "</button></div>";
+    var title = homeTitle(id);
+    h += '<div class="hm-p">' + noteInboxHTML();
+    // 返工⑩「趁热」：今晚的菜都做好了、有照片，最上面整张照片渐隐进纸里；竖排标题垫纯纸色，压在照片上也看得清
+    var hot = id === todayIso() && dn.length && dn.every(function (n) { return dinnerDone(id, n); }) ? dn.filter(function (n) { return photoSrc(n); })[0] : null;
+    if (hot) h += '<div class="hm-fade"><button type="button" class="hm-fi" data-act="recipe" data-name="' + attr(hot) + '" aria-label="' + attr(hot) + '"><img src="' + esc(photoSrc(hot)) + '" alt=""></button><h1 class="hm-vt" aria-label="' + attr(homeDayWord(id) + title) + '"><span>' + esc(homeDayWord(id)) + "</span><span>" + esc(title) + "</span></h1></div>";
+    else h += '<div class="hm-tb n' + Math.min(dn.length, 4) + (dn.length ? "" : " empty") + '"><h1 class="hm-vt" aria-label="' + attr(homeDayWord(id) + title) + '"><span>' + esc(homeDayWord(id)) + "</span><span>" + esc(title) + "</span></h1>" +
+      // 盘子包在 .hm-tbi 里：短屏整块按比例缩小（标题不缩），菜名和「做好了」留在首屏（Codex #140808 ①）
+      '<div class="hm-tbi">' + (dn.length ? dn.slice(0, 4).map(function (n, k) { return '<button type="button" class="hm-plate p' + k + '" data-act="recipe" data-name="' + attr(n) + '" aria-label="' + attr(n) + '">' + dishMedia(n, "hm-pl") + "</button>"; }).join("") : EMPTY_PLATE) + "</div>" +
+      // 没定菜（Vicky #142163）：空盘回到原来的大盘子；「X还没定菜」和「选晚饭」压在大盘子左下，不往下挤
+      (dn.length ? "" : '<div class="hm-nodn on-plate"><b>' + esc(dayName(id)) + "还没定菜</b>" + (mom ? '<button type="button" class="hm-go" data-act="add">选晚饭</button>' : '<button type="button" class="hm-go" data-act="order">添一道想吃的</button>') + "</div>") + "</div>";
+    // 人数只在「谁来吃」里说一次（Codex #140457 ③），这里只写日子
+    var lu = lunarText(dayInfo(id).date);
+    h += '<p class="hm-su"><b>' + esc(fullDateText(id)) + "</b>" + (lu ? '<span class="hm-lu">' + esc(lu) + "</span>" : "") + "</p>";
+    if (pf) {
+      var ptxt = pf.preps.length ? pf.preps.map(function (p) { return p.prep; }).join("；") : "不用提前准备";
+      h += '<button type="button" class="hm-tp" data-act="toprep"><b>今晚备</b><span>' + esc(ptxt) + (pf.miss.length ? "<small>还差 " + pf.miss.length + " 样：" + esc(pf.miss.slice(0, 4).map(function (it) { return it.name; }).join("、") + (pf.miss.length > 4 ? "…" : "")) + "</small>" : "") + '</span><i aria-hidden="true">›</i></button>';
+    }
+    if (dn.length) {
+      h += '<ol class="hm-mn">' + dn.map(function (n, k) {
+        var ws = wishes().filter(function (w) { return w.dish === n; }), done = dinnerDone(id, n);
+        var sub = ws.map(wishLine).join("；");
+        var acts = mom && !done ? '<div class="hm-acts">' + (id === todayIso() ? '<button type="button" class="hm-go" data-act="done" data-name="' + attr(n) + '">做好了</button>' : "") +
+          '<button type="button" class="hm-lk" data-act="swap" data-i="' + k + '">换一道</button><button type="button" class="hm-lk dim" data-act="drop" data-name="' + attr(n) + '">不要了</button></div>' : "";
+        return "<li" + (done ? ' class="done"' : "") + '><button type="button" class="hm-dish" data-act="recipe" data-name="' + attr(n) + '"><i>' + cnNum(k + 1) + "</i><span><b>" + esc(n) + "</b>" +
+          (done ? '<em class="hm-st">做好了</em>' : isNewDish(n) ? '<em class="hm-st">初尝</em>' : "") + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</span></button>" + acts +
+          // 书签：今天这顿，家里人可以夹一枚；夹了的谁都能抽出来看
+          (!mom && id === todayIso() ? '<button type="button" class="bm-sb" data-act="bmnote" data-name="' + attr(n) + '">夹一枚书签</button>' : "") + notePeekHTML(n, id) + "</li>";
+      }).join("") + "</ol>";
+    }
+    // 照 mock：今晚的都做好了（趁热）就只看菜，不再摆备菜、谁来吃、早点、心愿
+    var past = id === todayIso() && dn.length && dn.every(function (n) { return dinnerDone(id, n); });
+    h += '<div class="hm-links">' + (mom ? (dn.length && !past ? '<button type="button" class="hm-lk" data-act="add">＋ 添一道</button>' : "") + '<span class="hm-sp"></span><button type="button" class="hm-lk" id="home-plan" data-act="plan">定一周 ›</button><button type="button" class="hm-lk" id="home-cook" data-act="cook">照着做 ›</button>'
+      : '<span class="hm-sp"></span><button type="button" class="hm-lk" id="home-week" data-act="week">我的安排 / 本周菜单 ›</button>') + "</div>";
+    if (pf && !past) {
+      h += '<section class="hm-cd hm-prep" id="hm-prep"><h2 class="hm-hd">备菜</h2>' + pf.preps.map(function (p) {
+        var on = prepChecked(id, p.name);
+        return '<button type="button" class="hm-r hm-pr' + (on ? " on" : "") + '" data-act="prepck" data-name="' + attr(p.name) + '" aria-pressed="' + on + '"><i class="hm-ck" aria-hidden="true"></i><span>' + esc(p.prep) + "<small>" + esc(dayName(id) + "的" + p.name) + "</small></span></button>";
+      }).join("") + '<button type="button" class="hm-r" data-act="buy"><i class="hm-cart" aria-hidden="true">🛒</i><span>' + (pf.miss.length ? "还差 " + pf.miss.length + " 样<small>" + esc(pf.miss.map(function (it) { return it.name; }).join("、")) + "</small>" : "要买的都齐了") + '</span><b aria-hidden="true">›</b></button></section>';
+    }
+    if (!dn.length) h += homeWishes(id);
+    var td = todayIso(), tdn = dinner(td);
+    if (eve && tdn.length) {
+      var left = tdn.filter(function (n) { return !dinnerDone(td, n); });
+      h += '<section class="hm-cd hm-tn"><h2 class="hm-hd">今晚</h2><button type="button" class="hm-tr" data-act="day" data-id="' + td + '">' + dishMedia(tdn[0], "hm-tr-pl") + "<span><b>" + tdn.map(esc).join("<br>") + "</b>" + (left.length ? "还有 " + left.length + " 道没点「做好了」" : "都做好了") + "</span></button>";
+      if (mom) h += left.map(function (n) { return '<div class="hm-r hm-tc"><span>' + esc(n) + '<small>做了吗？</small></span><button type="button" class="hm-go" data-act="donetd" data-name="' + attr(n) + '">做了</button><button type="button" class="hm-lk" data-act="movetd" data-name="' + attr(n) + '">改日</button></div>'; }).join("");
+      h += "</section>";
+    }
+    // 谁来吃
+    var away = D.PEOPLE.filter(function (p) { return !isHome(id, p.id); }), gc = guestCount(id);
+    if (past) h += '<div id="hm-guest-slot" hidden></div>';
+    else h += '<section class="hm-cd hm-din"><h2 class="hm-hd">谁来吃<span>' + cnPeople(totalPeople(id)) + '人</span></h2><div class="hm-r hm-who"><div class="hm-avs">' +
+      peopleInOrder().map(function (p) {
+        var off = !isHome(id, p.id), inner = avatarHTML(p) + "<small>" + esc(p.id === ui.me ? "我" : p.name) + "</small>";
+        return p.id === ui.me ? '<button type="button" class="hm-av' + (off ? " off" : "") + '" data-act="home" aria-pressed="' + !off + '" aria-label="' + attr("我" + dayName(id) + "晚饭" + (off ? "不在家，点一下改成在家" : "在家，点一下改成不在家")) + '">' + inner + "</button>"
+          : '<span class="hm-av' + (off ? " off" : "") + '" aria-label="' + attr(p.name + (off ? "不在家" : "在家")) + '">' + inner + "</span>";
+      }).join("") + "</div></div>" +
+      guests(id).map(function (g) { return '<button type="button" class="hm-r hm-g" data-act="guest" data-id="' + attr(g.id) + '"><span>客人</span><span><b>' + esc(g.label) + "</b> " + (g.count || 1) + ' 位 <span class="hm-chg">改</span></span></button>'; }).join("") +
+      '<div id="hm-guest-slot"></div></section>'; // 说明文字拿掉了（Vicky #140456）：点自己的头像就是改在不在家
+    if (!past) {
+      h += mom ? homeBreakfastMom(id) : homeBreakfastMine(id);
+      if (dn.length) h += homeWishes(id);
+    }
+    var st = D.solarTerm(dayInfo(id).date), wt = weatherText(id);
+    h += '<div class="hm-wm"><b>' + esc(mom ? D.warmLine(dayInfo(id).date) : D.warmLineFamily(dayInfo(id).date)) + "</b><span>" + esc(st.current + (wt ? " · " + wt : "")) + "</span></div>";
+    h += '<section class="hm-cd hm-feed"><h2 class="hm-hd">近况</h2><div class="history-box" data-limit="5"></div></section>';
+    h += "</div>";
+    root.innerHTML = h;
+    if (gl) { $("hm-guest-slot").appendChild(gl); if (focus) try { focus.focus(); } catch (e) {} }
+    if (!ui.guestOpen) ui.guestDay = id;
+    renderGuests();
+    renderHistory();
+  }
+  function goWeek(mode) {
+    ui.planDay = ui.cookDay = ui.famDay = ui.homeDay;
+    if (isMom()) showMode(mode === "cook" ? "cook" : "plan");
+    showView(isMom() ? "today" : "family");
+    renderAll();
+    if (mode === "cook") prepareTts();
+  }
+  function homeSetDay(id) {
+    ui.homeDay = id; renderHome();
+    var sc = $("view-home").querySelector(".screen-scroll"); if (sc) sc.scrollTop = 0;
+  }
+  $("home-root").addEventListener("click", function (e) {
+    if (e.target.closest("#guest-lite") || e.target.closest(".history-box")) return;
+    var b = e.target.closest("[data-act]"); if (!b) return;
+    var act = b.getAttribute("data-act"), name = b.getAttribute("data-name"), id = ui.homeDay;
+    switch (act) {
+      case "day": homeSetDay(b.getAttribute("data-id")); break;
+      case "me": showView("profile"); renderProfile(); break;
+      case "recipe": openRecipe(name); break;
+      case "bmnote": openNoteWrite(name, id); break;
+      case "bmread": openNoteReader(notesFor(name, id)); break;
+      case "bminbox": openNoteReader(unreadNotes()); break;
+      case "toprep": var pr = $("hm-prep"); if (pr) pr.scrollIntoView({ behavior: "smooth", block: "start" }); break;
+      case "done": finishDish(id, "dn:" + name, name); break;
+      case "donetd": finishDish(todayIso(), "dn:" + name, name); break;
+      case "movetd": openMoveDinner(todayIso(), name); break;
+      case "swap": openDinnerPicker(+b.getAttribute("data-i"), id); break;
+      case "add": openDinnerPicker(null, id); break;
+      case "drop":
+        undoStart();
+        setDinner(id, dinner(id).filter(function (x) { return x !== name; }));
+        log("拿掉了" + dayName(id) + "晚饭：" + name);
+        undoOffer("拿掉了：" + name);
+        break;
+      case "pick":
+        undoStart();
+        if (addDinner(id, name)) undoOffer(dayName(id) + "晚饭：" + name); else undoRec = null;
+        break;
+      case "later": laterAll(name, true); break;
+      case "unlater": laterAll(name, false); break;
+      case "lateropen": ui.homeLaterOpen = !ui.homeLaterOpen; renderHome(); break;
+      case "note": var w = allWishes().filter(function (x) { return x.id === b.getAttribute("data-id"); })[0]; if (w) openWishNote(w); break;
+      case "prepck": var m = LS.get("mp:prepck", {}), k = id + ":" + name; if (m[k]) delete m[k]; else m[k] = 1; LS.set("mp:prepck", m); renderHome(); break;
+      case "buy": $("nav-buy").click(); break;
+      case "home": toggleHome(id, "dn"); break;
+      case "bf": openBreakfast(id); break;
+      case "bfhome": toggleHome(id, "bf"); break;
+      case "bfsame":
+        var pvs = prevBfPicks(id, ui.me); if (!pvs.length) break;
+        undoStart(); saveBf(id, ui.me, pvs, "");
+        log(dayName(id) + "早饭：" + pvs.join("、"));
+        undoOffer(dayName(id) + "早饭：" + pvs.join("、"));
+        break;
+      case "guest": editGuest(b.getAttribute("data-id")); break;
+      case "menu": $("nav-menu").click(); break;
+      case "order": openOrderSheet(); break;
+      case "plan": goWeek("plan"); break;
+      case "cook": goWeek("cook"); break;
+      case "week": goWeek(); break;
+    }
+  });
+  // 左右滑：换一天
+  (function () {
+    var sc = $("view-home"), sx = null, sy = 0;
+    sc.addEventListener("touchstart", function (e) { sx = e.target.closest(".hm-days, #guest-lite, input") ? null : e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    sc.addEventListener("touchend", function (e) {
+      if (sx === null || sheetIsOpen()) return;
+      var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+      if (Math.abs(dx) < 60 || Math.abs(dx) < 1.6 * Math.abs(dy)) return;
+      var ds = days(), i = ds.indexOf(ui.homeDay) + (dx < 0 ? 1 : -1);
+      if (i >= 0 && i < ds.length) homeSetDay(ds[i]);
+    }, { passive: true });
+  })();
 
   // =====================================================================
   //  菜谱
@@ -1640,7 +2094,7 @@
   }
   function renderMenu() {
     var tabs = $("menu-tabs"); tabs.innerHTML = "";
-    [["breakfast", "🌅 早饭菜谱"], ["dinner", "🍲 晚饭菜谱"]].forEach(function (m) {
+    [["breakfast", "早饭"], ["dinner", "晚饭"]].forEach(function (m) {
       var n = allDishes().filter(function (d) { return d.meal === m[0] || d.meal === "both"; }).length;
       var b = el("button", ui.menuTab === m[0] ? "on" : "", esc(m[1]) + "<small>" + n + " 道</small>"); b.type = "button"; b.setAttribute("role", "tab");
       b.setAttribute("aria-selected", String(ui.menuTab === m[0]));
@@ -1655,12 +2109,16 @@
     if (ui.filter !== "all" && !has[ui.filter]) ui.filter = "all";
     D.CATS.forEach(function (f) {
       if (f.id !== "all" && !has[f.id]) return;
-      fbox.appendChild(btn("filter-chip" + (ui.filter === f.id ? " on" : ""), f.label, function () { ui.filter = f.id; renderMenu(); }));
+      // 返工⑤：分类只写字，不带表情（照 mock）
+      fbox.appendChild(btn("filter-chip" + (ui.filter === f.id ? " on" : ""), String(f.label).replace(/^[^一-龥A-Za-z]+/, "").trim(), function () { ui.filter = f.id; renderMenu(); }));
     });
     var box = $("menu-list"); box.innerHTML = "";
-    var list = mealDishes.filter(function (d) { return ui.filter === "all" || dishTags(d).indexOf(ui.filter) !== -1; });
-    if (ui.filter === "fish" && meal === "dinner") { var h = el("h2", "sec-title"); h.style.marginTop = "6px"; h.textContent = "鱼的做法都在这"; box.appendChild(h); }
-    if (!list.length) box.appendChild(el("div", "wish-none", "这一类还没有菜"));
+    var q = ui.menuQ || "";
+    // 搜索查全菜谱（早饭、晚饭、所有分类都查），免得在某一类里没找到就去重复建菜（Codex #140675）
+    var list = q ? (function () { var seen = {}; return menuFor("dinner").concat(menuFor("breakfast")).filter(function (d) { if (seen[d.name] || d.name.indexOf(q) === -1) return false; seen[d.name] = 1; return true; }); })()
+      : mealDishes.filter(function (d) { return ui.filter === "all" || dishTags(d).indexOf(ui.filter) !== -1; });
+    if (q && list.length) box.appendChild(el("div", "mn-qhint", "全部菜谱里找「" + esc(q) + "」"));
+    if (!list.length) box.appendChild(el("div", "wish-none", q ? "整本菜谱里都没有「" + esc(q) + "」，点右上角「＋」添一道" : "这一类还没有菜"));
     list.forEach(function (d, idx) {
       var ws = wishes().filter(function (w) { return w.dish === d.name; });
       var who = ws.map(function (w) { return pname(w.person) + craveOf(w.level).emoji; }).join(" ");
@@ -1679,19 +2137,25 @@
       if (meal === "breakfast" && isMom()) acts.appendChild(d.stock === "out"
         ? btn("mini-btn stock-btn back", "又有了", function () { setStock(d.name, false); }, d.name + "又有了")
         : btn("mini-btn stock-btn", "吃完了", function () { setStock(d.name, true); }, d.name + "吃完了"));
-      acts.appendChild(btn("mini-btn", "看做法", function () { openRecipe(d.name); }));
-      acts.appendChild(btn("ord-btn", "↑", function () { moveDish(list, idx, -1); }, "上移" + d.name));
-      acts.appendChild(btn("ord-btn", "↓", function () { moveDish(list, idx, 1); }, "下移" + d.name));
-      acts.appendChild(btn("mini-btn danger", "删掉", function () {
-        var m = S.get("meta:seeded");
-        var ops = [{ id: "dish:" + d.name, deleted: true }];
-        if (m) ops.push({ id: "meta:seeded", data: Object.assign({}, m, { deleted: (m.deleted || []).concat([d.name]) }) });
-        S.putMany(ops); log("菜谱里删掉了：" + d.name); toast("删掉了：" + d.name);
-      }, "删掉" + d.name));
+      // 返工⑤（照 mock）：格子里只留菜图、菜名和一个主要按钮；看做法点菜图，删掉在做法页里；不再手动排序
       row.appendChild(acts);
       box.appendChild(row);
     });
   }
+  function deleteDish(name) {
+    var m = S.get("meta:seeded");
+    var ops = [{ id: "dish:" + name, deleted: true }];
+    if (m) ops.push({ id: "meta:seeded", data: Object.assign({}, m, { deleted: (m.deleted || []).concat([name]) }) });
+    S.putMany(ops); log("菜谱里删掉了：" + name); toast("删掉了：" + name);
+  }
+  // 菜谱右上角一个「＋」：加一道新菜、帮我想新菜、贴小红书链接都收在里面
+  $("menu-plus").addEventListener("click", function () {
+    var p = $("menu-plus-pop"), open = p.hidden;
+    p.hidden = !open; this.setAttribute("aria-expanded", String(open));
+  });
+  $("menu-plus-pop").addEventListener("click", function (e) { if (e.target.closest("button")) { this.hidden = true; $("menu-plus").setAttribute("aria-expanded", "false"); } });
+  // 找一道菜：边打边筛
+  $("menu-q").addEventListener("input", function () { ui.menuQ = trim(this.value); renderMenu(); });
   // 一道菜定进好几天的晚饭：点一天定上，再点一下拿掉
   function dinnerDaysRow(name, onChange) {
     var g = el("div", "g-day-row");
@@ -1742,8 +2206,20 @@
   function openRecipe(name) {
     var d = dish(name);
     if (d && d.xhsAt && !xhsSeen()[name]) { var sm = xhsSeen(); sm[name] = Date.now(); LS.set("mp:xhsSeen", sm); setTimeout(renderXhsNews, 0); }
-    sheet.innerHTML = '<div class="ing-head">' + dishMedia(name) + '<div><div class="ih-name">' + esc(name) + "</div>" +
-      (dishTags(d).length ? '<div style="font-size:15px;color:#5d4f3f">' + esc(dishTags(d).map(catLabel).join(" · ")) + "</div>" : "") + "</div></div>";
+    // 返工（Codex #140675）：顶上常驻「关闭」；主操作（妈妈选日子 / 家里人想吃）放在菜名下面；改菜、换图、删除收进「更多」
+    sheet.innerHTML = '<button type="button" class="rec-close" aria-label="关闭做法">×</button><div class="ing-head">' + dishMedia(name) + '<div><div class="ih-name">' + esc(name) + "</div>" +
+      (dishTags(d).length ? '<div class="ih-tags">' + esc(dishTags(d).map(catLabel).map(function (t) { return String(t).replace(/^[^一-龥A-Za-z]+/, "").trim(); }).join(" · ")) + "</div>" : "") + "</div></div>";
+    sheet.querySelector(".rec-close").addEventListener("click", closeSheet);
+    if (isMom()) {
+      if (isDinnerDish(name)) {
+        sheet.appendChild(el("h4", null, "定进哪几天的晚饭"));
+        sheet.appendChild(dinnerDaysRow(name, function () { openRecipe(name); }));
+      }
+    } else {
+      if (isDinnerDish(name)) sheet.appendChild(btn("sheet-cta", "我想吃这道", function () { openCravePicker(name); }));
+      else if (!stockOf(name)) sheet.appendChild(btn("sheet-cta", "当早饭（选哪天）", function () { openBfDayChoice(name); }));
+      else sheet.appendChild(el("div", "assist-hint", stockOf(name) === "out" ? "吃完了，等妈妈再买。" : "家里还没有，妈妈准备好了会通知想吃的人。"));
+    }
     var ul = el("ul", "ing-list");
     ingsFor(name).forEach(function (x) { ul.appendChild(el("li", null, esc(x))); });
     sheet.appendChild(ul);
@@ -1751,23 +2227,16 @@
     var ol = el("ol"); ol.style.cssText = "margin:0;padding-left:22px;font-size:17px;line-height:1.75;color:#2b2118";
     stepsFor(name).forEach(function (s) { ol.appendChild(el("li", null, esc(s))); });
     sheet.appendChild(ol);
-    if (d && d.prep) { var p = el("p", null, "⏰ 提醒：" + esc(d.prep)); p.style.cssText = "font-size:16px;color:#8a5a00;font-weight:700;margin:12px 0 0"; sheet.appendChild(p); }
-    if (isMom()) {
-      if (isDinnerDish(name)) {
-        sheet.appendChild(el("h4", null, "定进哪几天的晚饭（可以点好几天）"));
-        var keep = sheet.scrollTop;
-        sheet.appendChild(dinnerDaysRow(name, function () { openRecipe(name); }));
-      }
-    } else {
-      if (isDinnerDish(name)) sheet.appendChild(btn("sheet-cta", "🍽 我想吃这道", function () { openCravePicker(name); }));
-      else if (!stockOf(name)) sheet.appendChild(btn("sheet-cta", "当早饭（选哪天）", function () { openBfDayChoice(name); }));
-      else sheet.appendChild(el("div", "assist-hint", stockOf(name) === "out" ? "吃完了，等妈妈再买。" : "家里还没有，妈妈准备好了会通知想吃的人。"));
-    }
+    if (d && d.prep) { var p = el("p", "rec-prep", "提前备：" + esc(d.prep)); sheet.appendChild(p); }
+    var more = btn("rec-more", ui.recMore ? "收起" : "更多：改菜、换图、删掉", function () { ui.recMore = !ui.recMore; openRecipe(name); });
+    more.setAttribute("aria-expanded", String(!!ui.recMore));
+    sheet.appendChild(more);
     var row2 = el("div", "rec-acts rec-grid");
-    row2.appendChild(btn("mini-btn", "✏️ 改配料做法", function () { openDishEditor(name); }));
+    row2.hidden = !ui.recMore;
+    row2.appendChild(btn("mini-btn", "改配料做法", function () { openDishEditor(name); }));
     // 做法太简单：请 AI 重新写一份详细的
-    row2.appendChild(btn("mini-btn", "✨ 做法写详细点", function (e) {
-      var b = e && e.currentTarget; if (b) { b.disabled = true; b.textContent = "✨ 正在写…"; }
+    row2.appendChild(btn("mini-btn", "做法写详细点", function (e) {
+      var b = e && e.currentTarget; if (b) { b.disabled = true; b.textContent = "正在写…"; }
       var cur = dish(name) || { name: name, meal: "dinner" };
       ai("recipe", { name: name, meal: cur.meal === "breakfast" ? "breakfast" : "dinner", ings: cur.ings || [], steps: cur.steps || [] }).then(function (r) {
         if (!r.steps || !r.steps.length) throw new Error("empty");
@@ -1776,17 +2245,30 @@
         toast("写好了：" + name);
         if (sheetIsOpen()) openRecipe(name);
       }).catch(function (err) {
-        if (b) { b.disabled = false; b.textContent = "✨ 做法写详细点"; }
+        if (b) { b.disabled = false; b.textContent = "做法写详细点"; }
         toast(err && err.code === "no_key" ? "AI 还没开通" : "AI 现在连不上，等一下再试");
       });
     }));
-    row2.appendChild(btn("mini-btn", "📷 换照片", function () { pickPhoto({ kind: "dish", id: name }); }));
+    row2.appendChild(btn("mini-btn", "换照片", function () { pickPhoto({ kind: "dish", id: name }); }));
     var ph = S.get("photo:" + name);
     // AI 画：没照片、有照片（自带的、自己拍的）、已经是 AI 图都能点；画好之前原来的照片不动
-    row2.appendChild(btn("mini-btn", drawing[name] ? "🎨 正在画…" : ph && ph.src && ph.ai ? "🎨 AI 再换一张" : "🎨 AI 画一张", function () { aiDrawPhoto(name); }));
+    row2.appendChild(btn("mini-btn", drawing[name] ? "正在画…" : ph && ph.src && ph.ai ? "AI 再换一张" : "AI 画一张", function () { aiDrawPhoto(name); }));
     if (ph && ph.src && !ph.ai) row2.appendChild(btn("mini-btn", "用回默认图", function () { S.del("photo:" + name); openRecipe(name); }));
+    // 原片 / 成片切换：有照片才出；只改 photoview:<菜>，照片本身不动
+    if (photoSrc(name)) {
+      var raw = photoView(name) === "raw";
+      var vb = btn("mini-btn rec-view", raw ? "看成片" : "看原片", function () {
+        S.put("photoview:" + name, { view: raw ? "made" : "raw", t: Date.now() });
+        toast(raw ? "换回成片了" : "现在看的是原片，随时能换回成片");
+        openRecipe(name);
+      });
+      vb.setAttribute("aria-pressed", String(raw));
+      row2.appendChild(vb);
+    }
+    // 返工⑤：「删掉」从菜谱格子挪到做法页里
+    if (d) row2.appendChild(btn("mini-btn danger rec-del", "从菜谱删掉", function () { deleteDish(name); closeSheet(); }, "从菜谱删掉" + name));
     sheet.appendChild(row2);
-    if (d && d.link) { var lk = el("a", "mini-btn", "📕 看小红书原帖"); lk.href = d.link; lk.target = "_blank"; lk.rel = "noopener"; lk.style.cssText = "display:block;text-align:center;margin-top:10px;text-decoration:none"; sheet.appendChild(lk); }
+    if (d && d.link) { var lk = el("a", "mini-btn", "看小红书原帖"); lk.href = d.link; lk.target = "_blank"; lk.rel = "noopener"; lk.style.cssText = "display:block;text-align:center;margin-top:10px;text-decoration:none"; sheet.appendChild(lk); }
     sheet.appendChild(closeBtn("知道了，返回"));
     openSheet();
   }
@@ -1817,7 +2299,7 @@
     sheet.appendChild(el("label", "f", "怎么做"));
     var steps = el("textarea", "add-input"); steps.value = (d.steps || []).join("\n"); steps.setAttribute("aria-label", "做法");
     sheet.appendChild(steps);
-    var aiB = btn("ai-btn", "✨ 让 AI 重新写配料和做法", function () { aiFill(name, d.meal === "breakfast" ? "breakfast" : "dinner", ings, steps, aiB); });
+    var aiB = btn("ai-btn", "让 AI 重新写配料和做法", function () { aiFill(name, d.meal === "breakfast" ? "breakfast" : "dinner", ings, steps, aiB); });
     sheet.appendChild(aiB);
     sheet.appendChild(el("label", "f", "提前备（可以不写）"));
     var prep = el("input", "add-input"); prep.type = "text"; prep.value = d.prep || ""; prep.placeholder = "比如：鱼当天买新鲜的"; prep.setAttribute("aria-label", "提前备");
@@ -1852,7 +2334,7 @@
     sheet.appendChild(el("label", "f", "怎么做（可以不写）"));
     var steps = el("textarea", "add-input"); steps.value = st.steps; steps.setAttribute("aria-label", "做法");
     sheet.appendChild(steps);
-    var aiB = btn("ai-btn", "✨ 让 AI 写配料和做法", function () { aiFill(input.value, st.meal, ings, steps, aiB); });
+    var aiB = btn("ai-btn", "让 AI 写配料和做法", function () { aiFill(input.value, st.meal, ings, steps, aiB); });
     sheet.insertBefore(aiB, sheet.querySelectorAll("label.f")[0]);
     sheet.appendChild(btn("sheet-cta", "下一步：确认", function () {
       var name = trim(input.value);
@@ -1882,7 +2364,7 @@
     return fetch(CFG.supabaseUrl + "/functions/v1/mp-import", {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: CFG.supabaseKey },
-      body: JSON.stringify({ h: S.household(), url: text, me: ui.me }),
+      body: JSON.stringify({ h: S.household(), url: text, me: ui.me, cap: "path" }),
       signal: ctl ? ctl.signal : undefined
     }).then(function (r) {
       clearTimeout(timer);
@@ -1898,6 +2380,8 @@
     if (c === "cant_read") return "这条打不开（小红书没让看），换一条试试。";
     if (c === "not_recipe") return "这条看起来不是在教做菜" + (e.why ? "：" + e.why : "。");
     if (c === "no_key") return "AI 还没开通。";
+    if (c === "refresh") return "App 有新版了，请刷新页面再试。";
+    if (c === "paused") return "导入暂停中（照片存储在升级），过两天再试。";
     return "没读出来，等一下再试。";
   }
   // 底部那条提示：正在读 → 加好了「点击查看」。加好的菜存在家里的库里（xhsAt / xhsBy），
@@ -1938,7 +2422,7 @@
     input.style.minHeight = "84px";
     sheet.appendChild(input);
     if (navigator.clipboard && navigator.clipboard.readText) {
-      sheet.appendChild(btn("mini-btn", "📋 粘贴", function () {
+      sheet.appendChild(btn("mini-btn", "粘贴", function () {
         navigator.clipboard.readText().then(function (t) { if (t) input.value = t; }).catch(function () { input.focus(); });
       }));
     }
@@ -2024,7 +2508,8 @@
       if (r.prep) nd.prep = r.prep;
       var ops = [{ id: "dish:" + name, data: nd }];
       var ph = S.get("photo:" + name);
-      if (r.photo && !(ph && ph.src && !ph.ai)) ops.push({ id: "photo:" + name, data: { src: r.photo, from: "xhs", t: Date.now() } });
+      // 新版 mp-import 回 photoPath（私有存储，记 path）；旧版只回公开地址 photo
+      if ((r.photoPath || r.photo) && !(ph && ph.src && !ph.ai)) ops.push({ id: "photo:" + name, data: r.photoPath ? { path: r.photoPath, from: "xhs", t: Date.now() } : { src: r.photo, from: "xhs", t: Date.now() } });
       S.putMany(ops);
       log(cur ? "「" + name + "」换成了小红书上的做法" : "菜谱里加了新菜：" + name + "（小红书）");
       linkJob = null;
@@ -2113,7 +2598,7 @@
       card.appendChild(acts);
       sheet.appendChild(card);
     });
-    if (!rec.loading) sheet.appendChild(btn("sheet-cta", "🔄 换一批", function () { fetchRec(); sheet.scrollTop = 0; }));
+    if (!rec.loading) sheet.appendChild(btn("sheet-cta", "换一批", function () { fetchRec(); sheet.scrollTop = 0; }));
     sheet.appendChild(rec.ctx.back ? btn("sheet-close", "← 返回", rec.ctx.back) : closeBtn("返回"));
   }
   function renderRecDetail(r) {
@@ -2146,13 +2631,16 @@
   function splitIng(s) { var m = String(s).match(/^(\S+)\s+(.+)$/); return m ? { name: m[1], qty: m[2] } : { name: String(s), qty: "" }; }
   function collectBuy() {
     var order = [], map = {};
-    function add(ing, src, date) {
+    function add(ing, src, date, part) {
       var x = splitIng(ing);
       if (NOT_BUY.test(x.name)) return;
-      if (!map[x.name]) { map[x.name] = { name: x.name, qtys: [], srcs: [], first: date }; order.push(x.name); }
+      if (!map[x.name]) { map[x.name] = { name: x.name, qtys: [], srcs: [], first: date, parts: [] }; order.push(x.name); }
       var m = map[x.name];
       if (x.qty) m.qtys.push(x.qty);
       if (m.srcs.indexOf(src) === -1) m.srcs.push(src);
+      // 每一笔单独记：哪天、哪顿、哪道菜要的这一份，可以单独勾「买好了」
+      var key = "bp:" + date + ":" + part + ":" + x.name, pp = m.parts.filter(function (q) { return q.key === key; })[0];
+      if (pp) { if (x.qty) pp.qtys.push(x.qty); } else m.parts.push({ key: key, src: src, qtys: x.qty ? [x.qty] : [] });
     }
     var ds = days();
     ds.forEach(function (id, i) {
@@ -2162,15 +2650,15 @@
         if (it.kind === "skip" || it.kind === "any") return;
         if (it.kind === "fallback" && i > 1) return; // 默认的鸡蛋三明治只算今明两天
         if (seen[it.name]) return; seen[it.name] = true;
-        ingsFor(it.name).forEach(function (ing) { add(ing, dn + "早饭·" + it.name, id); });
+        ingsFor(it.name).forEach(function (ing) { add(ing, dn + "早饭·" + it.name, id, "bf:" + it.name); });
       });
-      dinner(id).forEach(function (name) { ingsFor(name).forEach(function (ing) { add(ing, dn + "晚饭·" + name, id); }); });
+      dinner(id).forEach(function (name) { ingsFor(name).forEach(function (ing) { add(ing, dn + "晚饭·" + name, id, "dn:" + name); }); });
     });
     return order.map(function (n) {
       var m = map[n];
       var qty = sumQty(m.qtys);
       if (m.srcs.length > 1) qty = (qty ? qty + " " : "") + "（用 " + m.srcs.length + " 次）";
-      return { name: n, qty: qty || "适量", srcs: m.srcs, pantry: PANTRY.test(n) };
+      return { name: n, qty: qty || "适量", srcs: m.srcs, parts: m.parts, pantry: PANTRY.test(n) };
     }).sort(function (a, b) { return (a.pantry ? 1 : 0) - (b.pantry ? 1 : 0); });
   }
   // 「3 个」「3 个」→「6 个」；单位不同的分开写：「1 盒 + 200 克」；写不出数的（适量、少许）原样留着
@@ -2191,6 +2679,24 @@
     return fromIso(b.date) >= addDays(new Date(), -6);
   }
   function boughtRecently(name) { return recentMark("bought:" + name); }
+  // 一样东西有几笔（比如今晚 3 个番茄、明天 3 个）：整样勾过，或者每一笔都勾了，才算买齐
+  function partBought(it, p) { return boughtRecently(it.name) || !!S.get(p.key); }
+  function leftParts(it) { return (it.parts || []).filter(function (p) { return !partBought(it, p); }); }
+  function itemBought(it) { return !leftParts(it).length; }
+  function setItemBought(it, on) {
+    var ops = [{ id: "bought:" + it.name, deleted: true }];
+    (it.parts || []).forEach(function (p) { ops.push(on ? { id: p.key, data: { date: todayIso() } } : { id: p.key, deleted: true }); });
+    S.putMany(ops);
+  }
+  function setPartBought(it, p, on) {
+    var ops = [];
+    if (boughtRecently(it.name)) { // 原来整样勾的：拆成每一笔
+      ops.push({ id: "bought:" + it.name, deleted: true });
+      it.parts.forEach(function (q) { if (q.key !== p.key) ops.push({ id: q.key, data: { date: todayIso() } }); });
+    }
+    ops.push(on ? { id: p.key, data: { date: todayIso() } } : { id: p.key, deleted: true });
+    S.putMany(ops);
+  }
   // 「不用买」：家里还有，这一周不用买（一周后自动失效）
   function noNeed(name) { return recentMark("noneed:" + name); }
   function weeeLink(name) {
@@ -2220,9 +2726,72 @@
     toast("加好了：" + name);
     return true;
   }
+  // 共享购物清单（返工第 6 条）：记录还是 co:*，每条多一个 store。空 = 未指定；老记录没有 store 的算 Costco。
+  var STORES = ["Costco", "Safeway", "Trader Joe's", "H Mart"], STORE_NONE = "未指定";
+  function storeOf(it) { return typeof it.store === "string" ? (it.store || STORE_NONE) : "Costco"; }
+  function costcoItems() { return S.list("co:").map(function (x) { return Object.assign({ id: x.id }, x.data); }).sort(function (a, b) { return (a.t || 0) - (b.t || 0); }); }
+  function addCostco(name, qty, store) {
+    name = trim(name);
+    if (store === undefined) store = ui.shopStore || "";
+    if (!name) { toast("先写要买什么"); return false; }
+    // 同名还没买的只留一条：换了店就是改那一条，不重复加
+    var same = costcoItems().filter(function (it) { return it.name === name && !it.bought; })[0];
+    if (same) {
+      qty = trim(qty);
+      // 份量不一样：先问保留哪个，写清要改到哪家店，可以不改（Codex #140646）
+      if (qty && qty !== (same.qty || "")) { askShopQty(same, qty, store); return "ask"; } // 输入先留着，改了再清
+      if (storeOf(same) === (store || STORE_NONE)) { toast("「" + name + "」已经在清单里了"); return false; }
+      setShopStore(same, store); return true;
+    }
+    S.put("co:" + Date.now() + "-" + rnd(), { name: name, qty: trim(qty) || "", store: store || "", bought: false, by: ui.me, from: "app", t: Date.now() });
+    log("购物清单加了：" + name + (store ? "（" + store + "）" : ""));
+    toast("加好了：" + name + (S.household() ? "" : "（只在这部手机）"));
+    return true;
+  }
+  // 同名份量不一样：先说清原来在哪家、多少（Codex #140745）。跨店写「Costco 已有牛奶 2 盒，要移到 Safeway 吗？」
+  // 返回 true 表示改了（清空输入框）；「不改了」保留输入，方便改错
+  function askShopQty(it, qty, store) {
+    var from = storeOf(it), to = store || STORE_NONE, old = it.qty || "没写多少", move = from !== to;
+    sheet.innerHTML = "<h3>" + esc(from + " 已有" + it.name + " " + old) + "</h3>" +
+      '<p class="sheet-sub">' + (move ? "要移到 " + esc(to) + " 吗？" : "保留 " + esc(old) + "，还是改为 " + esc(qty) + "？") + "</p>";
+    function save(q) {
+      var d = Object.assign({}, it); delete d.id; d.store = store || ""; d.qty = q;
+      S.put(it.id, d); log("购物清单：" + it.name + " " + q + "（" + to + "）"); toast(it.name + " " + q + "，放在" + to);
+      $("costco-name").value = ""; $("costco-qty").value = "";
+      closeSheet();
+    }
+    sheet.appendChild(btn("sheet-cta shop-q-old", (move ? "移过去，" : "") + "保留 " + old, function () { save(it.qty || ""); }));
+    sheet.appendChild(btn("sheet-cta shop-q-new", (move ? "移过去，" : "") + "改为 " + qty, function () { save(qty); }));
+    sheet.appendChild(closeBtn("不改了"));
+    openSheet();
+  }
+  function setShopStore(it, store) {
+    var d = Object.assign({}, it); delete d.id; d.store = store || "";
+    S.put(it.id, d);
+    log("购物清单：" + it.name + " 改到" + (store || STORE_NONE));
+    toast(it.name + " 改到" + (store || STORE_NONE));
+  }
+  function openShopStore(it) {
+    sheet.innerHTML = "<h3>" + esc(it.name) + "</h3>" + '<p class="sheet-sub">在哪家店买？</p>';
+    var g = el("div", "shop-stores");
+    STORES.concat([""]).forEach(function (s) {
+      g.appendChild(btn((storeOf(it) === (s || STORE_NONE) ? "on" : ""), s || STORE_NONE, function () { setShopStore(it, s); closeSheet(); }));
+    });
+    sheet.appendChild(g);
+    sheet.appendChild(closeBtn("不改了"));
+    openSheet();
+  }
+  function renderShopStoreRow() {
+    var r = $("shop-store-row"); r.innerHTML = "";
+    STORES.concat([""]).forEach(function (s) {
+      var b = btn((ui.shopStore || "") === s ? "on" : "", s || STORE_NONE, function () { ui.shopStore = s; renderShopStoreRow(); });
+      b.setAttribute("aria-pressed", String((ui.shopStore || "") === s)); r.appendChild(b);
+    });
+  }
   function unboughtCount() {
-    return collectBuy().filter(function (it) { return !it.pantry && !boughtRecently(it.name) && !noNeed(it.name); }).length +
-      customItems().filter(function (it) { return !it.bought; }).length;
+    return collectBuy().filter(function (it) { return !it.pantry && !itemBought(it) && !noNeed(it.name); }).length +
+      customItems().filter(function (it) { return !it.bought; }).length +
+      costcoItems().filter(function (it) { return !it.bought; }).length;
   }
   function renderBuy() {
     var items = collectBuy(), custom = customItems();
@@ -2253,7 +2822,7 @@
     var box = $("buy-list"); box.innerHTML = "";
     var need = items.filter(function (it) { return !it.pantry && !noNeed(it.name); });
     var togB = $("buy-toggle");
-    setFold(togB, ui.buyOpen, items.length ? "一共 " + items.length + " 样，还有 " + need.filter(function (it) { return !boughtRecently(it.name); }).length + " 样没买" : "还没定菜", "收起");
+    setFold(togB, ui.buyOpen, items.length ? "一共 " + items.length + " 样，还有 " + need.filter(function (it) { return !itemBought(it); }).length + " 样没买" : "还没定菜", "收起");
     box.hidden = !ui.buyOpen;
     if (!items.length) box.appendChild(el("div", "wish-none", "还没定菜"));
     // 顺序：要买的 → 调料 → 不用买的
@@ -2265,35 +2834,67 @@
       var skipped = noNeed(it.name);
       var h = skipped ? "不用买的（点「要买」改回来）：" : it.pantry ? "调料（家里有就点「不用买」）：" : null;
       if (h && h !== head) { head = h; box.appendChild(el("div", "day-note", h)).style.margin = "14px 0 8px"; }
-      var b = boughtRecently(it.name);
+      var b = itemBought(it), left = leftParts(it), many = it.parts.length > 1, some = many && !b && left.length < it.parts.length;
       var skipBtn = btn("nn-btn" + (skipped ? " on" : ""), skipped ? "要买" : "不用买", function (e) {
         e.stopPropagation();
         if (skipped) { S.del("noneed:" + it.name); toast("「" + it.name + "」又要买了"); }
         else { S.put("noneed:" + it.name, { date: todayIso() }); toast("「" + it.name + "」不用买"); }
       }, (skipped ? "要买" : "不用买") + it.name);
-      var row = buyRow(it.name, it.qty, "用在：" + it.srcs.join("、"), b && !skipped, function () {
+      var row = buyRow(it.name, it.qty, (some ? "还差 " + (sumQty(left.reduce(function (a, p) { return a.concat(p.qtys); }, [])) || left.length + " 份") + " · " : "") + "用在：" + it.srcs.join("、"), b && !skipped, function () {
         if (skipped) return;
-        if (b) S.del("bought:" + it.name); else S.put("bought:" + it.name, { date: todayIso() });
+        setItemBought(it, !b);
       }, skipBtn, skipped);
       if (it.pantry) row.classList.add("pantry");
+      if (some) row.classList.add("partly");
       box.appendChild(row);
+      // 几笔的：可以分开看、分开勾（只买了今晚那份，明天的还差着）
+      if (many && !skipped) {
+        var open = !!(ui.buySplit && ui.buySplit[it.name]);
+        var ex = btn("split-btn", open ? "收起" : "分开勾（" + it.parts.length + " 笔）", function () { ui.buySplit = ui.buySplit || {}; ui.buySplit[it.name] = !open; renderBuy(); }, (open ? "收起" : "分开勾") + it.name);
+        ex.setAttribute("aria-expanded", String(open));
+        row.querySelector(".b-info").appendChild(ex);
+        if (open) it.parts.forEach(function (p) {
+          var on = partBought(it, p);
+          var sub = el("div", "buy-part" + (on ? " bought" : ""), '<span class="bp-src">' + esc(p.src) + '</span><span class="bp-qty">' + esc(sumQty(p.qtys) || "适量") + "</span>");
+          var pb = btn("b-state", on ? "✓ 买好了" : "还没买", function () { setPartBought(it, p, !on); }, p.src + "的" + it.name + (on ? "，已买，点一下改回还没买" : "，还没买，点一下标成买好了"));
+          pb.setAttribute("aria-pressed", String(on));
+          sub.appendChild(pb);
+          box.appendChild(sub);
+        });
+      }
     });
-    // 这一周每天
-    var wk = $("week-list"); wk.innerHTML = "";
-    days().forEach(function (id) {
-      var d = dayInfo(id);
-      var bf = bfList(id).filter(function (it) { return it.kind !== "skip"; }).map(function (it) { return it.name; });
-      bf = bf.filter(function (n, i) { return bf.indexOf(n) === i; });
-      var dn = dinner(id);
-      var link = function (n) { return n === D.BF_ANY ? "随便" : '<span class="dish-link-txt" data-dish="' + esc(n) + '">' + esc(n) + "</span>" + newTag(n); };
-      wk.appendChild(el("div", "week-row",
-        "<b>" + d.short + " " + d.num + "日</b>" + (d.rel ? "（" + d.rel + "）" : "") + " · " + totalPeople(id) + " 人<br>" +
-        '<span class="w-meal">早饭：' + (bf.length ? bf.map(link).join("、") : "不用做") + "</span><br>" +
-        (dn.length ? '<span class="w-meal">晚饭：' + dn.map(link).join("、") + "</span>" : '<span class="w-none">晚饭还没定</span>') +
-        (guestCount(id) ? '<br><span class="w-meal">🎉 客人：' + esc(guestText(id)) + "</span>" : "")));
+    // 共享购物清单：按商店折叠，「未指定」放最后。
+    // 照实说同步到哪：没连上家里就只在这部手机（跟「清单是空的」分开说）；Muse 接上以后再加「Muse 也看得到」
+    var online = !!S.household(), co = costcoItems();
+    $("costco-note").textContent = online ? "家里几部手机看到的是同一份" : "没连上家里：清单只存在这部手机，别人看不到";
+    $("costco-note").classList.toggle("off", !online);
+    var cb = $("costco-list"); cb.innerHTML = "";
+    if (!co.length) cb.appendChild(el("div", "wish-none", "清单是空的，下面加一样。"));
+    var groups = {}; co.forEach(function (it) { var s = storeOf(it); (groups[s] = groups[s] || []).push(it); });
+    var order = STORES.filter(function (s) { return groups[s]; }).concat(Object.keys(groups).filter(function (s) { return STORES.indexOf(s) === -1 && s !== STORE_NONE; }));
+    if (groups[STORE_NONE]) order.push(STORE_NONE);
+    ui.shopFold = ui.shopFold || {};
+    order.forEach(function (s) {
+      var list = groups[s], left = list.filter(function (it) { return !it.bought; }).length, open = !ui.shopFold[s];
+      var hd = btn("shop-hd", "", function () { ui.shopFold[s] = open; renderBuy(); });
+      hd.innerHTML = "<b>" + esc(s) + "</b><span>" + (left ? "还差 " + left + " 样" : "都买好了") + '</span><i aria-hidden="true">' + (open ? "收起" : "展开") + "</i>";
+      hd.setAttribute("aria-expanded", String(open)); hd.setAttribute("data-store", s);
+      cb.appendChild(hd);
+      if (!open) return;
+      list.forEach(function (it) {
+        var acts = el("span", "shop-acts");
+        acts.appendChild(btn("custom-del shop-mv", "换店", function (e) { e.stopPropagation(); openShopStore(it); }, "把" + it.name + "换到别的店"));
+        acts.appendChild(btn("custom-del", "删掉", function (e) { e.stopPropagation(); S.del(it.id); toast("删掉了：" + it.name); }, "从清单删掉" + it.name));
+        var row = buyRow(it.name, it.qty, (it.from === "muse" ? "Muse" : pname(it.by)) + " 加的", it.bought, function () {
+          var d = Object.assign({}, it); delete d.id; d.bought = !it.bought; d.boughtAt = d.bought ? Date.now() : 0;
+          S.put(it.id, d);
+        }, acts);
+        var wl = row.querySelector(".weee-link"); if (wl) wl.remove();
+        cb.appendChild(row);
+      });
     });
+    renderShopStoreRow();
   }
-  $("week-list").addEventListener("click", function (e) { var t = e.target; if (t && t.classList && t.classList.contains("dish-link-txt")) openRecipe(t.getAttribute("data-dish")); });
   $("buy-toggle").addEventListener("click", function () { ui.buyOpen = !ui.buyOpen; renderBuy(); });
   $("custom-toggle").addEventListener("click", function () {
     ui.customOpen = !ui.customOpen;
@@ -2307,6 +2908,13 @@
     var n = $("custom-name"), q = $("custom-qty");
     if (routeIfSentence(n.value)) { n.value = ""; return; }
     if (addCustom(n.value, q.value)) { n.value = ""; q.value = ""; } else n.focus();
+  });
+  $("costco-voice").innerHTML = MIC_SVG;
+  $("costco-voice").addEventListener("click", function () { startVoice($("costco-name")); });
+  $("costco-add-btn").addEventListener("click", function () {
+    var n = $("costco-name"), q = $("costco-qty");
+    var r = addCostco(n.value, q.value);
+    if (r === true) { n.value = ""; q.value = ""; } else if (r !== "ask") n.focus();
   });
   $("staple-add-btn").addEventListener("click", function () {
     var inp = $("staple-input"), name = trim(inp.value);
@@ -2324,15 +2932,8 @@
     var src = avatarSrc(p.id);
     card.appendChild(el("div", "profile-head", (src ? '<img class="big-avatar" src="' + esc(src) + '" alt="' + esc(p.name) + '的头像">' : '<div class="big-avatar ' + p.cls + '">' + esc(p.initial) + "</div>") +
       '<div class="profile-name">' + esc(p.name) + "<small>" + esc(p.sub) + "</small></div>"));
-    card.appendChild(btn("sheet-cta", "📷 换头像", function () { pickPhoto({ kind: "avatar", id: p.id }); }));
+    card.appendChild(btn("sheet-cta", "换头像", function () { pickPhoto({ kind: "avatar", id: p.id }); }));
     if (src) card.appendChild(btn("sheet-close", "用回默认头像", function () { S.del("avatar:" + p.id); toast("换回默认头像了"); }));
-    var myW = wishes().filter(function (w) { return w.person === p.id; });
-    var bfDone = bfDays().filter(function (id) { return isHome(id, p.id, "bf") && bfPick(id, p.id); });
-    $("profile-stats").innerHTML =
-      '<div class="log-item">最近想吃：' + (myW.length ? esc(myW.map(function (w) { return w.dish; }).join("、")) : "还没点") + "</div>" +
-      '<div class="log-item">早饭定了：' + (bfDone.length ? bfDone.map(function (id) { var d = dayInfo(id); return (d.rel || d.short) + " " + esc(bfPick(id, p.id)); }).join("、") : "还没定") + "</div>" +
-      '<div class="log-item">明天：' + homeWords(homeState(tomorrowIso(), p.id)) + "</div>" +
-      "";
     var who = $("profile-who"); who.innerHTML = "";
     D.PEOPLE.forEach(function (x) {
       var b = el("button", "me-btn" + (ui.me === x.id ? " on" : ""), avatarHTML(x) + '<span class="me-name">' + esc(x.name) + "<small>" + esc(x.sub) + "</small></span>");
@@ -2504,7 +3105,8 @@
     return fetch(CFG.supabaseUrl + "/functions/v1/mp-ai", {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: CFG.supabaseKey },
-      body: JSON.stringify(Object.assign({ h: S.household(), task: task }, payload)),
+      // cap: "path"：告诉服务端这个页面认得只有 path 的照片记录（小管家 #141898）；旧页面没有这个标记，生成照片会被拦住
+      body: JSON.stringify(Object.assign({ h: S.household(), task: task, cap: "path" }, payload)),
       signal: ctl ? ctl.signal : undefined
     }).then(function (r) {
       clearTimeout(timer);
@@ -2573,10 +3175,9 @@
       if (/不在家|不回来|不回家|在外面吃|外面吃|出去吃/.test(seg)) { when.forEach(function (id) { out.push({ type: "home", date: id, on: false, meal: hm }); }); return; }
       if (/不吃早饭|不吃早餐/.test(seg)) {
         if (ds.length) ds.forEach(function (id) { out.push({ type: "breakfast", date: id, dish: D.BF_SKIP }); });
-        else out.push({ type: "bf_switch", on: false });
+        else out.push({ type: "breakfast", date: tomorrowIso(), dish: D.BF_SKIP }); // 没说哪天：当明天
         return;
       }
-      if (/要吃早饭|吃早饭了|开始吃早饭/.test(seg) && !ds.length) { out.push({ type: "bf_switch", on: true }); return; }
       if (/早饭|早餐/.test(seg)) {
         var bd = cleanDish(seg.replace(/.*?(早饭|早餐)/, ""));
         if (bd) when.forEach(function (id) { out.push({ type: "breakfast", date: id, dish: matchDish(bd, "breakfast") }); });
@@ -2703,7 +3304,7 @@
         if (a.dish !== D.BF_SKIP && a.dish !== D.BF_ANY && (!dish(a.dish) || stockOf(a.dish))) { bfWishLater.push(a.dish); return; }
         var bl = (a.dish === D.BF_SKIP || a.dish === D.BF_ANY) ? [] : bfPicks(a.date, ui.me).filter(function (n) { return n !== D.BF_SKIP && n !== D.BF_ANY; });
         if (bl.indexOf(a.dish) === -1) bl.push(a.dish);
-        ops.push({ id: "bf:" + a.date + ":" + ui.me, data: bfData(bl, a.dish === D.BF_SKIP ? "" : bfNote(a.date, ui.me)) }); log("定了" + dayName(a.date) + "早饭：" + bl.join("、"));
+        ops.push({ id: "bf:" + a.date + ":" + ui.me, data: bfData(bl, a.dish === D.BF_SKIP ? "" : bfNote(a.date, ui.me)) }); log("定了" + dayName(a.date) + "早饭：" + bfShow(bl));
       } else if (a.type === "dinner") {
         if (!dish(a.dish)) {
           var rec = D.RECOMMENDS.filter(function (r) { return r.name === a.dish; })[0];
@@ -2733,23 +3334,101 @@
   // =====================================================================
   //  导航 / 谁的手机 / 同步状态
   // =====================================================================
-  var VIEWS = ["today", "family", "menu", "buy", "profile"];
+  // 2d：底部四个入口——首页、回望、菜谱、买菜，加一个说话按钮（照 mock）。「我的」从首页右上角自己的头像进
+  var VIEWS = ["home", "today", "family", "album", "menu", "buy", "profile"];
   function showView(v) {
     if (v === "today" && !isMom()) v = "family";
     if (v === "family" && isMom()) v = "today";
     ui.view = v;
     VIEWS.forEach(function (k) { $("view-" + k).hidden = k !== v; });
-    $("nav-today").classList.toggle("on", v === "today" || v === "family");
-    $("nav-menu").classList.toggle("on", v === "menu");
-    $("nav-buy").classList.toggle("on", v === "buy");
-    $("nav-profile").classList.toggle("on", v === "profile");
+    // 定一周 / 我的安排是从首页点进来的二级页：底栏哪个都不亮，顶上有「‹ 回首页」
+    [["nav-today", v === "home"], ["nav-album", v === "album"], ["nav-menu", v === "menu"], ["nav-buy", v === "buy"]].forEach(function (x) {
+      $(x[0]).classList.toggle("on", x[1]);
+      if (x[1]) $(x[0]).setAttribute("aria-current", "page"); else $(x[0]).removeAttribute("aria-current");
+    });
     closeSheet();
+    if (v === "album") renderAlbum();
     var sc = $("view-" + v).querySelector(".screen-scroll"); if (sc) sc.scrollTop = 0;
   }
-  $("nav-today").addEventListener("click", function () { showView("today"); });
+  $("nav-today").addEventListener("click", function () { if (ui.view !== "home") { showView("home"); renderHome(); } else { var sc = $("view-home").querySelector(".screen-scroll"); if (sc) sc.scrollTop = 0; } });
+  // 回首页：带着在二级页里选的那天回去，日期不丢
+  function backHome() {
+    var d = isMom() ? (ui.mode === "cook" ? ui.cookDay : ui.planDay) : ui.famDay;
+    if (d && days().indexOf(d) !== -1) ui.homeDay = d;
+    showView("home"); renderHome();
+  }
+  $("wk-back-mom").addEventListener("click", backHome);
+  $("wk-back-fam").addEventListener("click", backHome);
+  function renderWkTop() {
+    var dm = ui.mode === "cook" ? ui.cookDay : ui.planDay;
+    if (dm) $("wk-date-mom").textContent = fullDateText(dm);
+    if (ui.famDay) $("wk-date-fam").textContent = fullDateText(ui.famDay);
+  }
+  $("nav-album").addEventListener("click", function () { if (ui.view !== "album") ui.albumPage = 0; showView("album"); });
   $("nav-menu").addEventListener("click", function () { showView("menu"); });
   $("nav-buy").addEventListener("click", function () { showView("buy"); });
-  $("nav-profile").addEventListener("click", function () { showView("profile"); });
+
+  // ---------- 回望（2d 简单版）：一本能左右翻的周刊，封面《家常》 ----------
+  // 最近七天（到今天为止）定过的晚饭，一天一页；前面封面和一周食单，最后封底。
+  // 简单版先不做：抠图盘子、书签那一页、「收进相册 / 发到家人群」（第三批）
+  function albumWeek() {
+    var out = [], t = fromIso(todayIso());
+    for (var i = 6; i >= 0; i--) { var id = iso(addDays(t, -i)), dn = dinner(id); if (dn.length) out.push({ id: id, dn: dn }); }
+    return out;
+  }
+  function albumPages() {
+    var wk = albumWeek(), now = new Date(), st = D.solarTerm(now).current;
+    var soup = wk.some(function (d) { return d.dn.some(function (n) { return /汤|煲|炖/.test(n); }); });
+    var P = [];
+    P.push('<div class="pg cv"><h1>家常</h1><p class="no">' + cnNum(now.getMonth() + 1) + "月<br>第" + cnNum(Math.ceil(now.getDate() / 7)) + "周</p>" +
+      (wk.length ? '<div class="cv-pl">' + dishMedia(wk[wk.length - 1].dn[0], "al-pl") + "</div>" : "") +
+      '<p class="vt1">' + esc(st) + "，<br>" + (soup ? "宜炖汤" : "宜家常") + "</p></div>");
+    if (!wk.length) {
+      P.push('<div class="pg bk dk"><div class="ft"><h2>这一周，还没开饭</h2><p>定了晚饭，这里就有了</p></div></div>');
+      return P;
+    }
+    P.push('<div class="pg wk7"><h2>一周食单</h2><ol class="al-list">' + wk.map(function (d) {
+      var di = dayInfo(d.id);
+      return '<li><span class="al-wd">' + esc(di.rel === "今天" ? "今天" : di.short) + "</span>" + dishMedia(d.dn[0], "al-sm") + "<b>" + d.dn.map(esc).join("<br>") + "</b></li>";
+    }).join("") + "</ol></div>");
+    wk.forEach(function (d, k) {
+      var di = dayInfo(d.id), main = d.dn[0], x = dish(main), tip = x && x.steps && x.steps[0] ? String(x.steps[0]) : "";
+      if (tip.length > 26) tip = tip.slice(0, 25) + "…";
+      var gs = guests(d.id), extra = gs.length ? "客人来了，<br>多摆" + cnNum(Math.min(guestCount(d.id), 10)) + "双筷子" : "";
+      var tags = [di.rel === "今天" ? "今天" : di.short].concat(d.dn.some(isNewDish) ? ["初尝"] : []).join("　");
+      P.push('<div class="pg dy' + (k % 2 ? " alt" : "") + '"><div class="dy-pl">' + dishMedia(main, "al-pl") + "</div>" +
+        '<div class="tx"><small>' + esc(tags) + "</small><h2>" + d.dn.map(esc).join("<br>") + "</h2>" + (tip ? "<p>" + esc(tip) + "</p>" : "") + (extra ? '<p class="qh">' + extra + "</p>" : "") + "</div></div>");
+    });
+    P.push('<div class="pg bk dk"><div class="ft"><h2>下周，再开饭</h2><p>' + cnNum(Math.min(wk.length, 10)) + "顿晚饭，妈妈掌勺</p></div></div>");
+    return P;
+  }
+  function renderAlbum() {
+    var root = $("album-root"); if (!root) return;
+    var P = albumPages();
+    ui.albumPage = Math.max(0, Math.min(ui.albumPage || 0, P.length - 1));
+    root.innerHTML = '<div class="mg" id="album-mg">' + P.map(function (x, k) {
+      return x.replace('class="pg', 'style="z-index:' + (40 - k) + '" aria-hidden="' + (k !== ui.albumPage) + '" class="' + (k < ui.albumPage ? "f " : "") + "pg");
+    }).join("") + '<button type="button" class="pv" data-pg="-1" aria-label="上一页"></button><button type="button" class="nxp" data-pg="1" aria-label="下一页"></button></div>' +
+      '<p class="pn2"><span id="album-pn">' + (ui.albumPage + 1) + "</span> / " + P.length + "</p>";
+  }
+  function albumFlip(dir) {
+    var pages = document.querySelectorAll("#album-mg .pg"), n = pages.length;
+    var to = Math.max(0, Math.min((ui.albumPage || 0) + dir, n - 1));
+    if (to === ui.albumPage) return;
+    ui.albumPage = to;
+    pages.forEach(function (p, k) { p.classList.toggle("f", k < to); p.setAttribute("aria-hidden", String(k !== to)); });
+    $("album-pn").textContent = to + 1;
+  }
+  $("album-root").addEventListener("click", function (e) { var b = e.target.closest("[data-pg]"); if (b) albumFlip(+b.getAttribute("data-pg")); });
+  (function () {
+    var sx = null, sy = 0, box = $("album-root");
+    box.addEventListener("touchstart", function (e) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    box.addEventListener("touchend", function (e) {
+      if (sx === null) return;
+      var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) albumFlip(dx < 0 ? 1 : -1);
+    }, { passive: true });
+  })();
 
   function keepUrl() {
     // 网址里留着家庭密钥和「是谁」，这样「添加到主屏幕」以后图标打开也是对的
@@ -2843,17 +3522,17 @@
       var st = notify.state;
       box.appendChild(el("div", "assist-hint", esc(notifyWhat()) + "。"));
       if (st === "on") {
-        box.appendChild(el("div", "home-sum", "🔔 通知已经打开了 ✓"));
+        box.appendChild(el("div", "home-sum", "通知已经打开了 ✓"));
         box.appendChild(btn("sheet-close", "发一条试试", function () { notifyFn("test", { who: ui.me }).then(function (r) { toast(r.sent ? "发了，看看手机上面" : "没发出去，关掉再打开一次"); }, function () { toast("没发出去，等一下再试"); }); }));
         box.appendChild(btn("sheet-close", "关掉通知", disableNotify));
       } else if (st === "need-home") {
-        box.appendChild(btn("sheet-cta", "🔔 怎么打开通知", showHomeScreenHelp));
+        box.appendChild(btn("sheet-cta", "怎么打开通知", showHomeScreenHelp));
       } else if (st === "denied") {
         box.appendChild(el("div", "home-sum away", "通知被关掉了。到手机「设置」→「通知」→「爱心厨房」里打开。"));
       } else if (st === "unsupported") {
         box.appendChild(el("div", "home-sum away", "这部手机或浏览器收不了通知。"));
       } else if (st === "off") {
-        box.appendChild(btn("sheet-cta", "🔔 打开通知", enableNotify));
+        box.appendChild(btn("sheet-cta", "打开通知", enableNotify));
       }
     }
     // 首页上面的提示条：还没打开、也没点过「以后再说」才显示
@@ -2862,7 +3541,7 @@
       var show = ui.me && (notify.state === "off" || notify.state === "need-home") && !(hide && Date.now() - hide < 7 * 86400000);
       b.hidden = !show;
       if (!show) { b.innerHTML = ""; return; }
-      b.innerHTML = '<div class="nb-txt"><b>🔔 打开通知</b><span>' + esc(notifyWhat()) + "</span></div>";
+      b.innerHTML = '<div class="nb-txt"><b>打开通知</b><span>' + esc(notifyWhat()) + "</span></div>";
       var row = el("div", "nb-acts");
       row.appendChild(btn("nb-yes", notify.state === "need-home" ? "怎么打开" : "打开", enableNotify));
       row.appendChild(btn("nb-no", "以后再说", function () { LS.set("mp:notifyHide", Date.now()); renderNotify(); }));
@@ -2876,7 +3555,7 @@
     keepUrl();
     $("welcome").hidden = true;
     $("voice-fab").hidden = false;
-    showView("today");
+    showView("home");
     renderAll();
     checkNotify();
   }
@@ -2907,6 +3586,9 @@
     if (!ui.me) return;
     if (isMom()) { renderMomPlan(); renderCook(); }
     else renderFamily();
+    renderHome();
+    renderWkTop();
+    if (ui.view === "album") renderAlbum();
     renderMenu(); renderBuy(); renderHistory(); renderFeedback(); renderProfile();
     renderXhsNews();
   }
@@ -2936,12 +3618,17 @@
   // ---------- 启动 ----------
   function boot() {
     var q = new URLSearchParams(location.search);
+    // 隔离测试（hotfix/README.md）：?pushrpc=guardtest 让这部手机改用测试副本 mp_push_guard_test 推送（它只认测试家庭）；?pushrpc=off 换回来
+    if (q.get("pushrpc") === "guardtest") LS.set("mp:pushrpc", "mp_push_guard_test");
+    if (q.get("pushrpc") === "off") LS.set("mp:pushrpc", null);
     var h = q.get("h");
     if (h && /^[0-9a-zA-Z_-]{24,}$/.test(h)) LS.set("mp:h", h); else h = LS.get("mp:h", null);
     var me = q.get("me");
     if (me && person(me)) LS.set("mp:me", me); else me = LS.get("mp:me", null);
     if (!person(me)) me = null;
     ui.me = me;
+    // 验收样图（小管家 #140814）：没连家里（无密钥预览）时，?sample=plates 把两道菜的照片换成长盘、带柄锅的样图，只存在这部手机
+    if (q.get("sample") === "plates" && !h) ui.samplePlates = true;
 
     buildFeedbackSlots();
     setGuestOpen(false);
@@ -2951,7 +3638,7 @@
     var ready = S.init({ household: h, who: me || "" });
     keepUrl();
     if (!me) showWelcome();
-    else { $("voice-fab").hidden = false; showView("today"); renderAll(); }
+    else { $("voice-fab").hidden = false; showView("home"); renderAll(); }
     ready.then(function () { maybeSeed(); if (S.status() === "ok" && isMom()) pruneLogs(); queueRender(); setTimeout(queueAiPhotos, 3000); });
     S.onChange(function () { setTimeout(queueAiPhotos, 2000); });
     loadWeather();
@@ -2961,7 +3648,7 @@
     var lastBase = cookBaseIso(), lastBf = bfDays()[0];
     setInterval(function () {
       var b = cookBaseIso(), f = bfDays()[0];
-      if (b !== lastBase) { lastBase = b; ui.cookDay = b; ui.famDay = b; ui.planDay = b; queueRender(); }
+      if (b !== lastBase) { lastBase = b; ui.cookDay = b; ui.famDay = b; ui.planDay = b; ui.homeDay = b; queueRender(); }
       if (f !== lastBf) { lastBf = f; queueRender(); }
     }, 60000);
     // 手机放下再拿起来：隔了夜、或者离开超过 1 小时，选的日子回到默认（7 点前今天，7 点后明天）
@@ -2972,7 +3659,7 @@
       weatherTries = 0; loadWeather();
       if (todayIso() !== lastDay || (hiddenAt && Date.now() - hiddenAt > 3600000)) {
         lastDay = todayIso();
-        var b = cookBaseIso(); ui.planDay = b; ui.cookDay = b; ui.famDay = b;
+        var b = cookBaseIso(); ui.planDay = b; ui.cookDay = b; ui.famDay = b; ui.homeDay = b;
         queueRender();
       }
     });
