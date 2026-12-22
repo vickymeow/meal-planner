@@ -1821,6 +1821,53 @@ await syncBoth(C, M);
     if (o.home) MPStore.put("home:" + d + ":chen", o.home); else MPStore.del("home:" + d + ":chen");
   }, [d0, saved]);
 }
+// —— Vicky #150396：盘子像盘子、回望能加照片、近况能看更多（改前用注入旧样式 / 藏掉新按钮重现）——
+{
+  const d0 = await M.evaluate(() => { const t = new Date(); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); });
+  const old = await M.evaluate((d) => { const o = MPStore.get("dinner:" + d); MPStore.del("photo:红烧带鱼"); MPStore.put("dinner:" + d, { dishes: ["盘子测试菜", "红烧带鱼"] }); for (let i = 0; i < 12; i++) MPStore.put("log:" + (Date.now() + i) + "-feed" + i, { t: Date.now() - i * 60000, who: "chen", text: "近况测试第 " + (i + 1) + " 条" }); return o; }, d0);
+  await M.evaluate(() => document.querySelector("#sheet-wrap")?.classList.remove("open"));
+  await M.click("#nav-today"); await M.waitForTimeout(150);
+  await M.locator("#home-root .hm-days button").nth(0).click(); await M.waitForTimeout(500);
+  // ① 盘子
+  const OLD_PLATE = ".hm-plate .dish-tile.hm-pl{background:radial-gradient(circle at 38% 32%,#fffdf7,#f3ead8 70%,#ddd0b8)!important;color:#b99f78!important;box-shadow:0 2px 3px #5a3a1a40,7px 13px 20px #5a3a1a4d!important}";
+  const s1 = await M.addStyleTag({ content: OLD_PLATE });
+  await M.screenshot({ path: `${SHOTS}/35a-plate-before.png` });
+  await s1.evaluate((n) => n.remove()); await M.waitForTimeout(100);
+  await M.screenshot({ path: `${SHOTS}/35b-plate-after.png` });
+  check("盘子：没照片的菜画成一只盘子（盘沿 + 盘心，有颜色），不是白圈", await M.evaluate(() => { const t = document.querySelector("#home-root .hm-plate .dish-tile.hm-pl"); if (!t) return false; const s = getComputedStyle(t); return (s.backgroundImage.match(/rgb/g) || []).length >= 6 && /inset/.test(s.boxShadow); }));
+  // ③ 近况看更多
+  await M.evaluate(() => document.querySelector("#home-root .hm-feed")?.scrollIntoView({ block: "end" })); await M.waitForTimeout(100);
+  const n5 = await M.locator("#home-root .history-box .act-item").count();
+  const s3 = await M.addStyleTag({ content: "#view-home .hm-feed-more{display:none!important}" });
+  await M.screenshot({ path: `${SHOTS}/36a-feed-before.png` });
+  await s3.evaluate((n) => n.remove()); await M.waitForTimeout(100);
+  await M.screenshot({ path: `${SHOTS}/36b-feed-after.png` });
+  await M.locator("#home-root .hm-feed-more").click(); await M.waitForTimeout(200);
+  const n20 = await M.locator("#home-root .history-box .act-item").count();
+  check("近况：先 5 条，点「看更多」多出来", n5 === 5 && n20 > 5, n5 + " → " + n20);
+  // ② 回望加照片
+  await M.click("#nav-album"); await M.waitForTimeout(300);
+  const dayPage = await M.evaluate(() => { const m = window.__mpAlbumDayAt ? window.__mpAlbumDayAt() : null; return m; });
+  // 翻到第一张有「红烧带鱼」的那一页
+  for (let k = 0; k < 12; k++) {
+    if (/红烧带鱼/.test(await M.locator("#album-tools").innerText().catch(() => ""))) break;
+    await M.locator("#album-root .nxp").click(); await M.waitForTimeout(150);
+  }
+  const s2 = await M.addStyleTag({ content: "#view-album .al-tools{display:none!important}" });
+  await M.screenshot({ path: `${SHOTS}/37a-album-before.png` });
+  await s2.evaluate((n) => n.remove()); await M.waitForTimeout(100);
+  await M.screenshot({ path: `${SHOTS}/37b-album-after.png` });
+  const phBtn = M.locator("#album-tools .al-ph", { hasText: "红烧带鱼" });
+  // 红烧带鱼有 App 自带的照片，所以写「换」；没照片的「盘子测试菜」写「加」
+  check("回望：翻到那一天，下面列出那天每道菜的「加 / 换照片」", (await phBtn.count()) === 1 && /换「红烧带鱼」/.test(await phBtn.textContent()) && /加「盘子测试菜」/.test(await M.locator("#album-tools").textContent()), await M.evaluate(() => (document.querySelector("#album-tools") || {}).outerHTML || "无"));
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==", "base64");
+  const [fc] = await Promise.all([M.waitForEvent("filechooser"), phBtn.click()]);
+  await fc.setFiles({ name: "fish.png", mimeType: "image/png", buffer: png }); await M.waitForTimeout(600);
+  const rec = await M.evaluate(() => (MPStore.get("photo:红烧带鱼") || {}).src || "");
+  check("回望：选了照片就存进这道菜（压成 jpg），回望那页马上换上", /^data:image\/jpeg/.test(rec) && await M.evaluate(() => [...document.querySelectorAll("#album-root img.al-pl")].some((i) => /^data:image\/jpeg/.test(i.getAttribute("src") || ""))), rec.slice(0, 30) + " | " + await M.evaluate(() => [...document.querySelectorAll("#album-root img.al-pl")].map((i) => (i.getAttribute("src") || "").slice(0, 16)).join(",")) + " | " + await M.locator("#album-tools").innerText());
+  await M.evaluate(([d, o]) => { MPStore.del("photo:红烧带鱼"); MPStore.list("log:").filter((x) => /-feed\d+$/.test(x.id)).forEach((x) => MPStore.del(x.id)); if (o) MPStore.put("dinner:" + d, o); else MPStore.del("dinner:" + d); }, [d0, old]);
+  await M.click("#nav-today"); await M.waitForTimeout(150);
+}
 // 全 app 不用 emoji（小管家 #149659）：两部手机把每一页都切一遍，整页文字（含收起的）里不能有 emoji；✓ ✕ › 这类文字符号不算
 {
   const EMO = "[\\u{1F000}-\\u{1FAFF}\\u{2300}-\\u{23FF}\\u{2600}-\\u{2712}\\u{2714}\\u{2716}-\\u{27BF}\\u{2B00}-\\u{2BFF}\\u{FE0F}]";

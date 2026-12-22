@@ -101,8 +101,9 @@
 #view-home .hm-plate:has(img.hm-pl:not(.cut)) { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; }
 #view-home .hm-plate:has(img.hm-pl:not(.cut))::before {
   content: ""; position: absolute; inset: 6%; border-radius: 50%; z-index: 0; pointer-events: none;
-  background: radial-gradient(circle at 38% 32%, #fffdf7, #f3ead8 70%, #ddd0b8);
-  box-shadow: 0 2px 3px #5a3a1a30, 7px 13px 20px #5a3a1a3d;
+  /* 图还没来时垫的也是一只盘子：盘沿 + 盘心（Vicky #150396 ①：不要只是个白圈） */
+  background: radial-gradient(circle at 50% 50%, #f1dfbf 0 47%, #d9c09a 47.5% 48.5%, #fbf5e9 49% 66%, #e2d2b4 66.5% 67.5%, #fdf9f1 68% 100%);
+  box-shadow: inset 0 -6px 14px #b8956024, 0 2px 3px #5a3a1a30, 7px 13px 20px #5a3a1a3d;
 }
 #view-home .hm-plate.ld::before { display: none; }
 /* 小红书导入的封面（.xhs）：整张方图、常带大标题字，淡四角看不出是盘子（Vicky #149715 ①）。
@@ -254,6 +255,13 @@
 /* 买菜页「共享购物清单」：去掉旧的浅蓝标题条和彩色顶边，跟首页一样纸色、细线（走查截图 5、11） */
 #view-buy .sec.card-sec { background: none !important; border: 0 !important; border-top: 1px solid var(--u-line) !important; box-shadow: none !important; border-radius: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }
 #view-buy .sec.card-sec > .sec-title { background: none !important; margin: 0 0 10px !important; padding: 14px 0 6px !important; border-radius: 0 !important; border-bottom: 0 !important; }
+/* 回望：杂志下面一排「加 / 换某道菜的照片」（Vicky #150396 ②） */
+#view-album .al-tools { position: absolute; top: 12px; right: 12px; z-index: 70; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: 70%; }
+#view-album .al-tools[hidden] { display: none; }
+#view-album .al-ph { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1.5px solid var(--u-ac); background: #fbf6eaee; color: var(--u-ac); font-size: 15px; font-weight: 600; font-family: inherit; cursor: pointer; box-shadow: 0 2px 8px #5a3a1a26; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* 首页近况「看更多」 */
+#view-home .hm-feed-more { display: block; margin: 8px 0 0; }
+#view-home .hm-feed-more[hidden] { display: none; }
 /* 选早饭的「就这些」：贴在单子底部，单子长也一直看得见（Vicky #149685） */
 .sheet .sheet-cta.bf-save { position: sticky; bottom: 0; z-index: 6; margin-top: 12px; box-shadow: 0 -8px 18px #fbf6ea, 0 6px 14px #5a3a1a33 !important; }
 .sheet .sheet-cta.bf-save:disabled { background: #b9b29d !important; }
