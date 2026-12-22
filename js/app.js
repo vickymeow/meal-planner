@@ -298,6 +298,11 @@
     });
     document.querySelectorAll(".history-box").forEach(function (box) {
       var lim = box.getAttribute("data-limit") && !ui.actAll ? +box.getAttribute("data-limit") : 20;
+      if (box.getAttribute("data-feed")) {
+        lim = ui.feedN || 5;
+        var fm = box.parentNode && box.parentNode.querySelector(".hm-feed-more");
+        if (fm) { fm.hidden = all.length <= 5; fm.textContent = lim >= all.length ? "收起" : "看更多（还有 " + (all.length - lim) + " 条）"; }
+      }
       var logs = all.slice(0, lim);
       if (!box.dataset.wired) {
         box.dataset.wired = "1";
@@ -1958,7 +1963,8 @@
     }
     var st = D.solarTerm(dayInfo(id).date), wt = weatherText(id);
     h += '<div class="hm-wm"><b>' + esc(mom ? D.warmLine(dayInfo(id).date) : D.warmLineFamily(dayInfo(id).date)) + "</b><span>" + esc(st.current + (wt ? " · " + wt : "")) + "</span></div>";
-    h += '<section class="hm-cd hm-feed"><h2 class="hm-hd">近况</h2><div class="history-box" data-limit="5"></div></section>';
+    // 近况能点开看更多（Vicky #150396 ③）：先 5 条，点一次多 15 条，全看完了写「收起」
+    h += '<section class="hm-cd hm-feed"><h2 class="hm-hd">近况</h2><div class="history-box" data-limit="5" data-feed="1"></div><button type="button" class="hm-lk hm-feed-more" data-act="feedmore" hidden></button></section>';
     h += "</div>";
     root.innerHTML = h;
     // 已经在缓存里的图不一定再触发 load：直接看一眼，加载好了就收掉垫底的盘子
@@ -2011,6 +2017,7 @@
       case "lateropen": ui.homeLaterOpen = !ui.homeLaterOpen; renderHome(); break;
       case "note": var w = allWishes().filter(function (x) { return x.id === b.getAttribute("data-id"); })[0]; if (w) openWishNote(w); break;
       case "unwish": cancelWish(b.getAttribute("data-name")); break;
+      case "feedmore": var total = S.list("log:").length; ui.feedN = (ui.feedN || 5) >= total ? 5 : (ui.feedN || 5) + 15; renderHistory(); break;
       case "prepck": var m = LS.get("mp:prepck", {}), k = id + ":" + name; if (m[k]) delete m[k]; else m[k] = 1; LS.set("mp:prepck", m); renderHome(); break;
       case "buy": $("nav-buy").click(); break;
       case "home": toggleHome(id, "dn"); break;
@@ -3457,6 +3464,7 @@
     var wk = albumWeek(), now = new Date(), st = D.solarTerm(now).current;
     var soup = wk.some(function (d) { return d.dn.some(function (n) { return /汤|煲|炖/.test(n); }); });
     var P = [];
+    ui.albumDayAt = {}; // 第几页是哪一天的哪几道菜（下面「加 / 换照片」那一排用）
     P.push('<div class="pg cv"><h1>家常</h1><p class="no">' + cnNum(now.getMonth() + 1) + "月<br>第" + cnNum(Math.ceil(now.getDate() / 7)) + "周</p>" +
       (wk.length ? '<div class="cv-pl">' + dishMedia(wk[wk.length - 1].dn[0], "al-pl") + "</div>" : "") +
       '<p class="vt1">' + esc(st) + "，<br>" + (soup ? "宜炖汤" : "宜家常") + "</p></div>");
@@ -3469,10 +3477,12 @@
       return '<li><span class="al-wd">' + esc(di.rel === "今天" ? "今天" : di.short) + "</span>" + dishMedia(d.dn[0], "al-sm") + "<b>" + d.dn.map(esc).join("<br>") + "</b></li>";
     }).join("") + "</ol></div>");
     wk.forEach(function (d, k) {
-      var di = dayInfo(d.id), main = d.dn[0], x = dish(main), tip = x && x.steps && x.steps[0] ? String(x.steps[0]) : "";
+      // 这一页放哪道菜的照片：有照片的那道优先（回望里给第二道加了照片，这一页就能看到）
+      var di = dayInfo(d.id), main = d.dn.filter(function (n) { return photoSrc(n); })[0] || d.dn[0], x = dish(main), tip = x && x.steps && x.steps[0] ? String(x.steps[0]) : "";
       if (tip.length > 26) tip = tip.slice(0, 25) + "…";
       var gs = guests(d.id), extra = gs.length ? "客人来了，<br>多摆" + cnNum(Math.min(guestCount(d.id), 10)) + "双筷子" : "";
       var tags = [di.rel === "今天" ? "今天" : di.short].concat(d.dn.some(isNewDish) ? ["初尝"] : []).join("　");
+      ui.albumDayAt[P.length] = d.dn.slice();
       P.push('<div class="pg dy' + (k % 2 ? " alt" : "") + '"><div class="dy-pl">' + dishMedia(main, "al-pl") + "</div>" +
         '<div class="tx"><small>' + esc(tags) + "</small><h2>" + d.dn.map(esc).join("<br>") + "</h2>" + (tip ? "<p>" + esc(tip) + "</p>" : "") + (extra ? '<p class="qh">' + extra + "</p>" : "") + "</div></div>");
     });
@@ -3485,8 +3495,24 @@
     ui.albumPage = Math.max(0, Math.min(ui.albumPage || 0, P.length - 1));
     root.innerHTML = '<div class="mg" id="album-mg">' + P.map(function (x, k) {
       return x.replace('class="pg', 'style="z-index:' + (40 - k) + '" aria-hidden="' + (k !== ui.albumPage) + '" class="' + (k < ui.albumPage ? "f " : "") + "pg");
-    }).join("") + '<button type="button" class="pv" data-pg="-1" aria-label="上一页"></button><button type="button" class="nxp" data-pg="1" aria-label="下一页"></button></div>' +
+    }).join("") + '<button type="button" class="pv" data-pg="-1" aria-label="上一页"></button><button type="button" class="nxp" data-pg="1" aria-label="下一页"></button>' +
+      // 加 / 换照片放在杂志右上角，比翻页那两块高一层（杂志下面那一排会被底栏挡住）
+      '<div class="al-tools" id="album-tools"></div></div>' +
       '<p class="pn2"><span id="album-pn">' + (ui.albumPage + 1) + "</span> / " + P.length + "</p>";
+    renderAlbumTools();
+  }
+  // 回望里加 / 换照片（Vicky #150396 ②）：翻到哪一天，下面就列出那天的菜，点了走跟做法页「换照片」同一条路
+  // （手机压成 720 宽的 jpg，存进这道菜的照片记录，跟着同步走；不碰存储、函数、数据库结构）。
+  // 照片挂在菜上：换了以后菜谱、首页里这道菜也一起换。按钮放在杂志下面，翻页的左右两块盖不住它
+  function renderAlbumTools() {
+    var box = $("album-tools"); if (!box) return;
+    var dn = (ui.albumDayAt || {})[ui.albumPage || 0];
+    if (!dn || !dn.length) { box.innerHTML = ""; box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = dn.map(function (n) {
+      var p = S.get("photo:" + n), has = !!(p && (p.src || p.path)) || !!(window.MP_PHOTOS || {})[n];
+      return '<button type="button" class="al-ph" data-alphoto="' + attr(n) + '">' + (has ? "换" : "加") + "「" + esc(n) + "」的照片</button>";
+    }).join("");
   }
   function albumFlip(dir) {
     var pages = document.querySelectorAll("#album-mg .pg"), n = pages.length;
@@ -3495,8 +3521,13 @@
     ui.albumPage = to;
     pages.forEach(function (p, k) { p.classList.toggle("f", k < to); p.setAttribute("aria-hidden", String(k !== to)); });
     $("album-pn").textContent = to + 1;
+    renderAlbumTools();
   }
-  $("album-root").addEventListener("click", function (e) { var b = e.target.closest("[data-pg]"); if (b) albumFlip(+b.getAttribute("data-pg")); });
+  $("album-root").addEventListener("click", function (e) {
+    var ph = e.target.closest("[data-alphoto]");
+    if (ph) { pickPhoto({ kind: "dish", id: ph.getAttribute("data-alphoto") }); return; }
+    var b = e.target.closest("[data-pg]"); if (b) albumFlip(+b.getAttribute("data-pg"));
+  });
   (function () {
     var sx = null, sy = 0, box = $("album-root");
     box.addEventListener("touchstart", function (e) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
