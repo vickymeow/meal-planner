@@ -1869,6 +1869,9 @@ await syncBoth(C, M);
   await M.evaluate(([d, o]) => { MPStore.del("dayphoto:" + d); MPStore.del("photo:红烧带鱼"); MPStore.list("log:").filter((x) => /-feed\d+$/.test(x.id)).forEach((x) => MPStore.del(x.id)); if (o) MPStore.put("dinner:" + d, o); else MPStore.del("dinner:" + d); }, [d0, old]);
   await M.click("#nav-today"); await M.waitForTimeout(150);
 }
+// 走查顺手改的两处：买菜提示不再说「橙色按钮」（按钮早就不是橙色了）；「我的」页标题不带白色底条
+check("走查：买菜页提示写「去 Weee 买」，不再说橙色按钮", await M.evaluate(() => !/橙色按钮/.test(document.body.textContent) && /每样下面点「去 Weee 买」/.test(document.body.textContent)));
+check("走查：「我的」页「通知」标题没有白色底条", await M.evaluate(() => { const t = [...document.querySelectorAll("#view-profile .sec.card-sec > .sec-title")]; return t.length > 0 && t.every((x) => { const b = getComputedStyle(x).backgroundColor; return b === "rgba(0, 0, 0, 0)" || b === "transparent"; }); }));
 // 全 app 不用 emoji（小管家 #149659）：两部手机把每一页都切一遍，整页文字（含收起的）里不能有 emoji；✓ ✕ › 这类文字符号不算
 {
   const EMO = "[\\u{1F000}-\\u{1FAFF}\\u{2300}-\\u{23FF}\\u{2600}-\\u{2712}\\u{2714}\\u{2716}-\\u{27BF}\\u{2B00}-\\u{2BFF}\\u{FE0F}]";

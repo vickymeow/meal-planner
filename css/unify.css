@@ -254,6 +254,8 @@
 }
 /* 买菜页「共享购物清单」：去掉旧的浅蓝标题条和彩色顶边，跟首页一样纸色、细线（走查截图 5、11） */
 #view-buy .sec.card-sec { background: none !important; border: 0 !important; border-top: 1px solid var(--u-line) !important; box-shadow: none !important; border-radius: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }
+/* 「我的」页的「通知」这些标题也一样：去掉旧的白色标题条（走查截图 08） */
+#view-profile .sec.card-sec > .sec-title { background: none !important; margin: 0 0 10px !important; padding: 14px 0 6px !important; border-radius: 0 !important; border-bottom: 0 !important; }
 #view-buy .sec.card-sec > .sec-title { background: none !important; margin: 0 0 10px !important; padding: 14px 0 6px !important; border-radius: 0 !important; border-bottom: 0 !important; }
 /* 回望：杂志下面一排「加 / 换某道菜的照片」（Vicky #150396 ②） */
 #view-album .al-tools { position: absolute; top: 12px; right: 12px; z-index: 70; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: 70%; }
