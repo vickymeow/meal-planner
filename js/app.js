@@ -528,6 +528,8 @@
     var isAvatar = tgt.kind === "avatar";
     resizeImage(f, isAvatar ? 256 : 720, isAvatar ? 0.82 : 0.75).then(function (src) {
       if (isAvatar) { S.put("avatar:" + tgt.id, { src: src }); toast("头像换好了！"); }
+      // 回望里这一天的照片（Vicky #154383）：一天只留一张，换了就盖掉；不动这道菜本身的照片
+      else if (tgt.kind === "day") { S.put("dayphoto:" + tgt.id, { src: src, by: ui.me, t: Date.now() }); toast("这天的照片放好了"); }
       else { S.put("photo:" + tgt.id, { src: src }); toast("照片换好了：" + tgt.id); if (sheetIsOpen()) openRecipe(tgt.id); }
     }).catch(function () { toast("这张照片打不开，换一张试试"); });
   });
@@ -3460,13 +3462,22 @@
     for (var i = 6; i >= 0; i--) { var id = iso(addDays(t, -i)), dn = dinner(id); if (dn.length) out.push({ id: id, dn: dn }); }
     return out;
   }
+  // 回望每天一张当天的照片（Vicky #154383）：存在 dayphoto:<日期>（一天一张，换了就盖掉），不动菜本身的照片。
+  // 这天放了照片就用它；没放就用这天菜的照片（有照片的那道优先）
+  function dayMainDish(d) { return d.dn.filter(function (n) { return photoSrc(n); })[0] || d.dn[0]; }
+  function dayPhotoSrc(id) { var p = S.get("dayphoto:" + id); return p && p.src && !failedImg[p.src] ? p.src : null; }
+  function dayMedia(d, cls) {
+    var main = dayMainDish(d), src = dayPhotoSrc(d.id);
+    if (!src) return dishMedia(main, cls);
+    return '<img class="dish-photo ' + cls + ' dayph" src="' + esc(src) + '" alt="' + esc(dayInfo(d.id).short + "的晚饭") + '" decoding="async" data-dish="' + esc(main) + '" data-cls="' + esc(cls) + '">';
+  }
   function albumPages() {
     var wk = albumWeek(), now = new Date(), st = D.solarTerm(now).current;
     var soup = wk.some(function (d) { return d.dn.some(function (n) { return /汤|煲|炖/.test(n); }); });
     var P = [];
-    ui.albumDayAt = {}; // 第几页是哪一天的哪几道菜（下面「加 / 换照片」那一排用）
+    ui.albumDayAt = {}; // 第几页是哪一天（右上角「加 / 换这天的照片」用）
     P.push('<div class="pg cv"><h1>家常</h1><p class="no">' + cnNum(now.getMonth() + 1) + "月<br>第" + cnNum(Math.ceil(now.getDate() / 7)) + "周</p>" +
-      (wk.length ? '<div class="cv-pl">' + dishMedia(wk[wk.length - 1].dn[0], "al-pl") + "</div>" : "") +
+      (wk.length ? '<div class="cv-pl">' + dayMedia(wk[wk.length - 1], "al-pl") + "</div>" : "") +
       '<p class="vt1">' + esc(st) + "，<br>" + (soup ? "宜炖汤" : "宜家常") + "</p></div>");
     if (!wk.length) {
       P.push('<div class="pg bk dk"><div class="ft"><h2>这一周，还没开饭</h2><p>定了晚饭，这里就有了</p></div></div>');
@@ -3474,16 +3485,15 @@
     }
     P.push('<div class="pg wk7"><h2>一周食单</h2><ol class="al-list">' + wk.map(function (d) {
       var di = dayInfo(d.id);
-      return '<li><span class="al-wd">' + esc(di.rel === "今天" ? "今天" : di.short) + "</span>" + dishMedia(d.dn[0], "al-sm") + "<b>" + d.dn.map(esc).join("<br>") + "</b></li>";
+      return '<li><span class="al-wd">' + esc(di.rel === "今天" ? "今天" : di.short) + "</span>" + dayMedia(d, "al-sm") + "<b>" + d.dn.map(esc).join("<br>") + "</b></li>";
     }).join("") + "</ol></div>");
     wk.forEach(function (d, k) {
-      // 这一页放哪道菜的照片：有照片的那道优先（回望里给第二道加了照片，这一页就能看到）
-      var di = dayInfo(d.id), main = d.dn.filter(function (n) { return photoSrc(n); })[0] || d.dn[0], x = dish(main), tip = x && x.steps && x.steps[0] ? String(x.steps[0]) : "";
+      var di = dayInfo(d.id), main = dayMainDish(d), x = dish(main), tip = x && x.steps && x.steps[0] ? String(x.steps[0]) : "";
       if (tip.length > 26) tip = tip.slice(0, 25) + "…";
       var gs = guests(d.id), extra = gs.length ? "客人来了，<br>多摆" + cnNum(Math.min(guestCount(d.id), 10)) + "双筷子" : "";
       var tags = [di.rel === "今天" ? "今天" : di.short].concat(d.dn.some(isNewDish) ? ["初尝"] : []).join("　");
-      ui.albumDayAt[P.length] = d.dn.slice();
-      P.push('<div class="pg dy' + (k % 2 ? " alt" : "") + '"><div class="dy-pl">' + dishMedia(main, "al-pl") + "</div>" +
+      ui.albumDayAt[P.length] = d.id;
+      P.push('<div class="pg dy' + (k % 2 ? " alt" : "") + '"><div class="dy-pl">' + dayMedia(d, "al-pl") + "</div>" +
         '<div class="tx"><small>' + esc(tags) + "</small><h2>" + d.dn.map(esc).join("<br>") + "</h2>" + (tip ? "<p>" + esc(tip) + "</p>" : "") + (extra ? '<p class="qh">' + extra + "</p>" : "") + "</div></div>");
     });
     P.push('<div class="pg bk dk"><div class="ft"><h2>下周，再开饭</h2><p>' + cnNum(Math.min(wk.length, 10)) + "顿晚饭，妈妈掌勺</p></div></div>");
@@ -3501,18 +3511,15 @@
       '<p class="pn2"><span id="album-pn">' + (ui.albumPage + 1) + "</span> / " + P.length + "</p>";
     renderAlbumTools();
   }
-  // 回望里加 / 换照片（Vicky #150396 ②）：翻到哪一天，下面就列出那天的菜，点了走跟做法页「换照片」同一条路
-  // （手机压成 720 宽的 jpg，存进这道菜的照片记录，跟着同步走；不碰存储、函数、数据库结构）。
-  // 照片挂在菜上：换了以后菜谱、首页里这道菜也一起换。按钮放在杂志下面，翻页的左右两块盖不住它
+  // 回望里加 / 换这天的照片（Vicky #154383，替掉 #150396 ② 的「按菜换」）：翻到哪一天，右上角一个按钮，
+  // 走跟做法页「换照片」同一条路（手机压成 720 宽的 jpg，跟着同步走；不碰存储、函数、数据库结构），
+  // 存成 dayphoto:<日期>，一天一张。菜谱、首页里这道菜的照片不跟着变
   function renderAlbumTools() {
     var box = $("album-tools"); if (!box) return;
-    var dn = (ui.albumDayAt || {})[ui.albumPage || 0];
-    if (!dn || !dn.length) { box.innerHTML = ""; box.hidden = true; return; }
+    var id = (ui.albumDayAt || {})[ui.albumPage || 0];
+    if (!id) { box.innerHTML = ""; box.hidden = true; return; }
     box.hidden = false;
-    box.innerHTML = dn.map(function (n) {
-      var p = S.get("photo:" + n), has = !!(p && (p.src || p.path)) || !!(window.MP_PHOTOS || {})[n];
-      return '<button type="button" class="al-ph" data-alphoto="' + attr(n) + '">' + (has ? "换" : "加") + "「" + esc(n) + "」的照片</button>";
-    }).join("");
+    box.innerHTML = '<button type="button" class="al-ph" data-alday="' + attr(id) + '">' + (dayPhotoSrc(id) ? "换这天的照片" : "加这天的照片") + "</button>";
   }
   function albumFlip(dir) {
     var pages = document.querySelectorAll("#album-mg .pg"), n = pages.length;
@@ -3524,8 +3531,8 @@
     renderAlbumTools();
   }
   $("album-root").addEventListener("click", function (e) {
-    var ph = e.target.closest("[data-alphoto]");
-    if (ph) { pickPhoto({ kind: "dish", id: ph.getAttribute("data-alphoto") }); return; }
+    var ph = e.target.closest("[data-alday]");
+    if (ph) { pickPhoto({ kind: "day", id: ph.getAttribute("data-alday") }); return; }
     var b = e.target.closest("[data-pg]"); if (b) albumFlip(+b.getAttribute("data-pg"));
   });
   (function () {
