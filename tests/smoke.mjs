@@ -1848,26 +1848,30 @@ await syncBoth(C, M);
   // ② 回望加照片
   await M.click("#nav-album"); await M.waitForTimeout(300);
   const dayPage = await M.evaluate(() => { const m = window.__mpAlbumDayAt ? window.__mpAlbumDayAt() : null; return m; });
-  // 翻到第一张有「红烧带鱼」的那一页
+  // 翻到今天那一页
   for (let k = 0; k < 12; k++) {
-    if (/红烧带鱼/.test(await M.locator("#album-tools").innerText().catch(() => ""))) break;
+    if ((await M.locator(`#album-tools [data-alday="${d0}"]`).count()) === 1) break;
     await M.locator("#album-root .nxp").click(); await M.waitForTimeout(150);
   }
   const s2 = await M.addStyleTag({ content: "#view-album .al-tools{display:none!important}" });
   await M.screenshot({ path: `${SHOTS}/37a-album-before.png` });
   await s2.evaluate((n) => n.remove()); await M.waitForTimeout(100);
   await M.screenshot({ path: `${SHOTS}/37b-album-after.png` });
-  const phBtn = M.locator("#album-tools .al-ph", { hasText: "红烧带鱼" });
-  // 红烧带鱼有 App 自带的照片，所以写「换」；没照片的「盘子测试菜」写「加」
-  check("回望：翻到那一天，下面列出那天每道菜的「加 / 换照片」", (await phBtn.count()) === 1 && /换「红烧带鱼」/.test(await phBtn.textContent()) && /加「盘子测试菜」/.test(await M.locator("#album-tools").textContent()), await M.evaluate(() => (document.querySelector("#album-tools") || {}).outerHTML || "无"));
+  // Vicky #154383：每天一张当天的照片——右上角一个「加这天的照片」，不按菜分
+  const phBtn = M.locator("#album-tools .al-ph");
+  check("回望：翻到那一天，右上角一个「加这天的照片」", (await phBtn.count()) === 1 && /加这天的照片/.test(await phBtn.textContent()), await M.evaluate(() => (document.querySelector("#album-tools") || {}).outerHTML || "无"));
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==", "base64");
   const [fc] = await Promise.all([M.waitForEvent("filechooser"), phBtn.click()]);
   await fc.setFiles({ name: "fish.png", mimeType: "image/png", buffer: png }); await M.waitForTimeout(600);
-  const rec = await M.evaluate(() => (MPStore.get("photo:红烧带鱼") || {}).src || "");
-  check("回望：选了照片就存进这道菜（压成 jpg），回望那页马上换上", /^data:image\/jpeg/.test(rec) && await M.evaluate(() => [...document.querySelectorAll("#album-root img.al-pl")].some((i) => /^data:image\/jpeg/.test(i.getAttribute("src") || ""))), rec.slice(0, 30) + " | " + await M.evaluate(() => [...document.querySelectorAll("#album-root img.al-pl")].map((i) => (i.getAttribute("src") || "").slice(0, 16)).join(",")) + " | " + await M.locator("#album-tools").innerText());
-  await M.evaluate(([d, o]) => { MPStore.del("photo:红烧带鱼"); MPStore.list("log:").filter((x) => /-feed\d+$/.test(x.id)).forEach((x) => MPStore.del(x.id)); if (o) MPStore.put("dinner:" + d, o); else MPStore.del("dinner:" + d); }, [d0, old]);
+  const rec = await M.evaluate((d) => (MPStore.get("dayphoto:" + d) || {}).src || "", d0);
+  check("回望：选了照片存成这一天的照片（压成 jpg），那页马上换上", /^data:image\/jpeg/.test(rec) && await M.evaluate(() => [...document.querySelectorAll("#album-root img.al-pl.dayph")].some((i) => /^data:image\/jpeg/.test(i.getAttribute("src") || ""))) && /换这天的照片/.test(await M.locator("#album-tools").textContent()), rec.slice(0, 30) + " | " + await M.evaluate(() => [...document.querySelectorAll("#album-root img.al-pl")].map((i) => (i.getAttribute("src") || "").slice(0, 16)).join(",")) + " | " + await M.locator("#album-tools").innerText());
+  check("回望：这天的照片不改菜本身的照片（菜谱、首页里的红烧带鱼不变）", await M.evaluate(() => !MPStore.get("photo:红烧带鱼") && !MPStore.get("photo:盘子测试菜")));
+  await M.evaluate(([d, o]) => { MPStore.del("dayphoto:" + d); MPStore.del("photo:红烧带鱼"); MPStore.list("log:").filter((x) => /-feed\d+$/.test(x.id)).forEach((x) => MPStore.del(x.id)); if (o) MPStore.put("dinner:" + d, o); else MPStore.del("dinner:" + d); }, [d0, old]);
   await M.click("#nav-today"); await M.waitForTimeout(150);
 }
+// 走查顺手改的两处：买菜提示不再说「橙色按钮」（按钮早就不是橙色了）；「我的」页标题不带白色底条
+check("走查：买菜页提示写「去 Weee 买」，不再说橙色按钮", await M.evaluate(() => !/橙色按钮/.test(document.body.textContent) && /每样下面点「去 Weee 买」/.test(document.body.textContent)));
+check("走查：「我的」页「通知」标题没有白色底条", await M.evaluate(() => { const t = [...document.querySelectorAll("#view-profile .sec.card-sec > .sec-title")]; return t.length > 0 && t.every((x) => { const b = getComputedStyle(x).backgroundColor; return b === "rgba(0, 0, 0, 0)" || b === "transparent"; }); }));
 // 全 app 不用 emoji（小管家 #149659）：两部手机把每一页都切一遍，整页文字（含收起的）里不能有 emoji；✓ ✕ › 这类文字符号不算
 {
   const EMO = "[\\u{1F000}-\\u{1FAFF}\\u{2300}-\\u{23FF}\\u{2600}-\\u{2712}\\u{2714}\\u{2716}-\\u{27BF}\\u{2B00}-\\u{2BFF}\\u{FE0F}]";
